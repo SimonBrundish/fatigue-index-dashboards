@@ -316,6 +316,8 @@ tr.fi-pick{cursor:pointer}
 .tt-svg .gl{stroke:var(--line);stroke-width:1}
 .tt-svg .sl{stroke:var(--line-strong);stroke-width:1;stroke-dasharray:3 3}
 .tt-svg .ref{stroke:var(--ink-faint);stroke-width:1;stroke-dasharray:2 4}
+.tt-svg .good{stroke-width:1.25;stroke-dasharray:6 4;opacity:.75}
+.tt-svg text.goodlab{font-size:10px;font-weight:600;opacity:.95}
 .tt-svg text{font-size:10px;fill:var(--ink-faint)}
 .tt-svg text.slab{fill:var(--ink-soft);font-size:10px}
 .tt-svg .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
@@ -1581,6 +1583,13 @@ function ttRoll(gs, key, n){
     return w.length >= Math.ceil(n / 2) ? w.reduce((a,b) => a+b, 0) / w.length : null;
   });
 }
+function ttRollRatio(gs, num, den, n){
+  return gs.map((g, i) => {
+    const w = gs.slice(Math.max(0, i - n + 1), i + 1).filter(x => isFinite(x[num]) && isFinite(x[den]));
+    const d = w.reduce((a, x) => a + x[den], 0);
+    return w.length >= Math.ceil(n / 2) && d > 0 ? w.reduce((a, x) => a + x[num], 0) / d : null;
+  });
+}
 function ttChart(id, title, sub, gs, series, opt = {}){
   if (!series.flatMap(s => s.vals).some(v => v != null)) return `<div class="card"><div class="hd"><h2>${esc(title)}</h2></div><div class="bd"><div class="empty">Not enough games with this data yet.</div></div></div>`;
   const leg = `<div class="tt-leg">${series.map(s => `<span><i style="background:${s.color};color:${s.color}"${s.dash ? ' class="dash"' : ""}></i>${esc(s.label)}</span>`).join("")}</div>`;
@@ -1588,10 +1597,11 @@ function ttChart(id, title, sub, gs, series, opt = {}){
     ${ttSvg(id, title, gs, series, opt)}</div></div>`;
 }
 function ttSvg(id, title, gs, series, opt = {}){
-  const W = opt.wide ? 1100 : 680, H = opt.wide ? (opt.short ? 200 : 300) : 230, L = 40, R = 10, T = 10, B = 26;
+  const W = opt.wide ? 1100 : 680, H = opt.wide ? (opt.short ? 200 : 300) : 230, L = 40, R = (opt.goods || []).length ? 44 : 10, T = 10, B = 26;
   const all = series.flatMap(s => s.vals).filter(v => v != null);
   if (!all.length) return `<div class="empty">Not enough games with this data yet.</div>`;
-  let lo = Math.min(...all, ...(opt.refs || [])), hi = Math.max(...all, ...(opt.refs || []));
+  const gv = (opt.goods || []).map(g => g.v);
+  let lo = Math.min(...all, ...(opt.refs || []), ...gv), hi = Math.max(...all, ...(opt.refs || []), ...gv);
   if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
   const pad = (hi - lo) * 0.12 || 0.5; lo -= pad; hi += pad; if (opt.floor0 && lo < 0) lo = 0;
   const x = i => L + (gs.length < 2 ? 0 : i / (gs.length - 1)) * (W - L - R);
@@ -1602,6 +1612,8 @@ function ttSvg(id, title, gs, series, opt = {}){
   const dec = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
   let svg = ticks.map(t => `<line class="gl" x1="${L}" x2="${W-R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text x="${L-5}" y="${(y(t)+3).toFixed(1)}" text-anchor="end">${t.toFixed(dec)}</text>`).join("");
   (opt.refs || []).forEach(r => { svg += `<line class="ref" x1="${L}" x2="${W-R}" y1="${y(r).toFixed(1)}" y2="${y(r).toFixed(1)}"/>`; });
+  (opt.goods || []).forEach(g => { const yy = y(g.v).toFixed(1);
+    svg += `<line class="good" x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="${g.color}"/><text class="goodlab" x="${W-R+4}" y="${(y(g.v)+3).toFixed(1)}" text-anchor="start" fill="${g.color}">${esc(g.label.replace("good ",""))}</text>`; });
   gs.forEach((g, i) => { if (i > 0 && g.season !== gs[i-1].season) {
     const xx = ((x(i-1) + x(i)) / 2).toFixed(1);
     svg += `<line class="sl" x1="${xx}" x2="${xx}" y1="${T}" y2="${H-B}"/>`; } });
@@ -1690,14 +1702,14 @@ function renderTrends(){
   const sub = `rolling ${n}-game average`;
   const charts = [
     ttCompare(gs, n),
-    ttChart("xg", "xG for and against", sub, gs, [{label:"xG for", color:TT_COL.for, vals:R("xg")}, {label:"xG against", color:TT_COL.against, vals:R("xga")}], {floor0:true, dec:1}),
-    ttChart("gl", "Goals scored and conceded", sub, gs, [{label:"Scored", color:TT_COL.for, vals:R("g")}, {label:"Conceded", color:TT_COL.against, vals:R("ga")}], {floor0:true, dec:1}),
-    ttChart("pts", "Points per game", sub + " &middot; dotted lines at 2.0 and 2.5", gs, [{label:"Points per game", color:TT_COL.for, vals:R("pts")}], {refs:[2, 2.5], floor0:true, dec:1}),
-    ttChart("att", "Attack: xT v xGOT", sub + " &middot; threat built v shots on target", gs, [{label:"xT", color:TT_COL.xt, vals:R("xt")}, {label:"xGOT", color:TT_COL.xgot, vals:R("xgot")}], {floor0:true, dec:1}),
-    ttChart("def", "Defence: xT against v xGOT against", sub + " &middot; threat allowed v shots on target faced", gs, [{label:"xT against", color:TT_COL.xtA, vals:R("xta")}, {label:"xGOT against", color:TT_COL.xgotA, vals:R("xgota")}], {floor0:true, dec:1}),
+    ttChart("xg", "xG for and against", sub + " &middot; good: 1.9 for, 1.05 against", gs, [{label:"xG for", color:TT_COL.for, vals:R("xg")}, {label:"xG against", color:TT_COL.against, vals:R("xga")}], {floor0:true, dec:1, goods:[{v:1.9, color:TT_COL.for, label:"good 1.9"}, {v:1.05, color:TT_COL.against, label:"good 1.05"}]}),
+    ttChart("gl", "Goals scored and conceded", sub + " &middot; good: 2 scored, 1 conceded", gs, [{label:"Scored", color:TT_COL.for, vals:R("g")}, {label:"Conceded", color:TT_COL.against, vals:R("ga")}], {floor0:true, dec:1, goods:[{v:2, color:TT_COL.for, label:"good 2.0"}, {v:1, color:TT_COL.against, label:"good 1.0"}]}),
+    ttChart("pts", "Points per game", sub + " &middot; good: 2.0", gs, [{label:"Points per game", color:TT_COL.for, vals:R("pts")}], {floor0:true, dec:1, goods:[{v:2, color:"var(--good)", label:"good 2.0"}]}),
+    ttChart("att", "Attack: xT v xGOT", sub + " &middot; threat built v shots on target &middot; good line at 1.0", gs, [{label:"xT", color:TT_COL.xt, vals:R("xt")}, {label:"xGOT", color:TT_COL.xgot, vals:R("xgot")}], {floor0:true, dec:1, goods:[{v:1, color:"var(--good)", label:"good 1.0"}]}),
+    ttChart("def", "Defence: xT against v xGOT against", sub + " &middot; threat allowed v shots on target faced &middot; good line at 1.0", gs, [{label:"xT against", color:TT_COL.xtA, vals:R("xta")}, {label:"xGOT against", color:TT_COL.xgotA, vals:R("xgota")}], {floor0:true, dec:1, goods:[{v:1, color:"var(--good)", label:"good 1.0"}]}),
     ttChart("dif", "Goal difference v xG difference", sub + " &middot; per game", gs, [{label:"Goal difference", color:TT_COL.for, vals:R("gd")}, {label:"xG difference", color:TT_COL.against, vals:R("xgd"), dash:true}], {zero:true, refs:[0], dec:1}),
     ttChart("fin", "Finishing and goalkeeping v expected", sub + " &middot; above 0 = better than expected", gs, [{label:"Goals minus xG", color:TT_COL.for, vals:R("fin")}, {label:"xG against minus conceded", color:TT_COL.against, vals:R("keep")}], {zero:true, refs:[0], dec:1}),
-    ttChart("tib", "Touches in the opposition box", sub, gs, [{label:"Liverpool", color:TT_COL.for, vals:R("tib")}, {label:"Opponent", color:TT_COL.against, vals:R("otib")}], {floor0:true, dec:0}),
+    ttChart("tib", "Box touches per xGOT", `box touches over the last ${n} games &divide; xGOT over the same games &middot; lower = more on-target threat per touch &middot; good: 20`, gs, [{label:"Liverpool (lower is better)", color:TT_COL.for, vals:ttRollRatio(gs, "tib", "xgot", n)}, {label:"Opponent (higher is better for us)", color:TT_COL.against, vals:ttRollRatio(gs, "otib", "xgota", n)}], {floor0:true, dec:1, goods:[{v:20, color:"var(--good)", label:"good 20"}]}),
   ].join("");
   const scopeNote = ttScope === "PL" ? "Premier League games only." : "All competitions. Cup games with no shot data still count for points and goals.";
   return controls + tiles + `<div class="tt-grid">${charts}</div>
