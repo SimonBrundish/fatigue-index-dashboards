@@ -300,6 +300,37 @@ tr.fi-pick{cursor:pointer}
 .bg-grid td.c .bg-g,.bg-grid td.c .bg-a{margin:1px;width:14px;height:14px}
 .bg-grid td.c.has:hover{background:var(--surface-3);border-radius:4px}
 .bg-grid td.pl{text-align:left;white-space:nowrap;position:sticky;left:0;background:var(--surface)}
+
+/* Team trends tab (rolling averages from the sheet's Team Dashboard tab) */
+.tt-controls{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.tt-controls .grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tt-controls .lab{color:var(--ink-faint);font-size:11.5px;margin-right:2px}
+.tt-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.tt-tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tt-tile .k{color:var(--ink-faint);font-size:11px}
+.tt-tile .v{font-size:22px;font-weight:700;line-height:1.2}
+.tt-tile .d{font-size:11px;color:var(--ink-soft)}
+.tt-tile .d.up{color:var(--good)} .tt-tile .d.dn{color:var(--critical)}
+.tt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:14px}
+.tt-svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.tt-svg .gl{stroke:var(--line);stroke-width:1}
+.tt-svg .sl{stroke:var(--line-strong);stroke-width:1;stroke-dasharray:3 3}
+.tt-svg .ref{stroke:var(--ink-faint);stroke-width:1;stroke-dasharray:2 4}
+.tt-svg text{font-size:10px;fill:var(--ink-faint)}
+.tt-svg text.slab{fill:var(--ink-soft);font-size:10px}
+.tt-svg .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.tt-svg .cur{stroke:var(--ink-soft);stroke-width:1}
+.tt-svg .hit{fill:transparent}
+.tt-leg{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-soft);font-size:11.5px;margin:0 0 6px}
+.tt-leg i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:3px;margin-right:6px}
+.tt-leg i.dash{background:none!important;border-top:2px dashed currentColor;height:0}
+.tt-tip{position:fixed;z-index:50;pointer-events:none;background:var(--surface-2);border:1px solid var(--line-strong);border-radius:10px;
+  padding:8px 10px;font-size:12px;box-shadow:var(--shadow);min-width:170px}
+.tt-tip .t{font-weight:700;margin-bottom:2px}
+.tt-tip .m{color:var(--ink-faint);font-size:11px;margin-bottom:4px}
+.tt-tip .r{display:flex;justify-content:space-between;gap:12px}
+.tt-tip .r i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.tt-note{color:var(--ink-faint);font-size:11.5px;margin-top:12px}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -399,6 +430,7 @@ const TABS = [
   { id:"ALL",  label:"All Football", kind:"all" },
   { id:"FI",   label:"Fatigue Index", kind:"fi" },
   { id:"BIG",  label:"Big Goals", kind:"big" },
+  { id:"TREND", label:"Team trends", kind:"trend" },
 ];
 
 let DATA = null;
@@ -1485,6 +1517,158 @@ function renderBigGoalsCard(tab){
   }</span><span class="v">${r.ga}</span></div>`).join("")}</div>
   <div class="empty" style="padding:10px 0 0;text-align:left;font-size:11.5px">${G} of ${T} goal involvements were big ones. Game by game in the Big Goals tab.</div>`;
 }
+
+// ---------- Team trends: rolling averages from the sheet's Team Dashboard tab ----------
+let ttWin = 10, ttScope = "ALL", ttSpan = "ALL";
+const TT_COL = { for:"#ff6a52", against:"#cfdcd1", xt:"#3987e5", xgot:"#ff6a52", xtA:"#9085e9", xgotA:"#cfdcd1" };
+function ttNum(v){ if (v == null) return NaN; const t = String(v).trim().replace("%",""); if (t === "" || t === "#ERROR!") return NaN; const n = Number(t); return isFinite(n) ? n : NaN; }
+function ttComp(c){ c = String(c || "").trim().toLowerCase();
+  if (c === "pl") return "PL"; if (c === "cl" || c === "ucl") return "CL"; if (c.startsWith("carib") || c.includes("efl") || c.includes("league cup")) return "LC"; if (c.includes("fa")) return "FA"; return c ? c.toUpperCase() : "?"; }
+const TT_COMP_LABEL = { PL:"Premier League", CL:"Champions League", LC:"League Cup", FA:"FA Cup" };
+function ttGames(){
+  if (ttGames.v) return ttGames.v;
+  const td = DATA.team_dashboard; if (!td || !td.rows) return (ttGames.v = []);
+  const h = td.header.map(x => String(x).trim()), ix = n => h.indexOf(n);
+  const I = { game:ix("Game"), team:ix("Team"), comp:ix("Competition"), venue:ix("Venue"), date:ix("Date"), pts:ix("Point"), g:ix("Goal"), ga:ix("Conceded"),
+    xg:ix("XG"), xga:ix("XGA"), xgot:ix("XGOT"), xgota:ix("XGOTa"), xt:ix("XT"), xta:ix("XTA"), poss:ix("Possession"), tib:ix("TIB"), otib:ix("Oppo TIB") };
+  const out = []; let season = 2024, lastMonth = null;
+  td.rows.forEach(r => {
+    const cell = k => I[k] >= 0 ? r[I[k]] : "";
+    const team = String(cell("team") || "").trim(); if (!team) return;
+    const dm = String(cell("date") || "").match(/^(\d{1,2})\/(\d{1,2})/);
+    const month = dm ? +dm[2] : null;
+    if (out.length && ((String(cell("game")).trim() === "1" && out[out.length-1].gameNo !== "1") || (month && (month === 7 || month === 8) && lastMonth && lastMonth >= 3 && lastMonth <= 6))) season++;
+    if (month) lastMonth = month;
+    const v = k => ttNum(cell(k));
+    const g = { team, comp:ttComp(cell("comp")), venue:String(cell("venue")||"").trim(), date:String(cell("date")||"").trim(), gameNo:String(cell("game")).trim(),
+      season, pts:v("pts"), g:v("g"), ga:v("ga"), xg:v("xg"), xga:v("xga"), xgot:v("xgot"), xgota:v("xgota"), xt:v("xt"), xta:v("xta"), poss:v("poss"), tib:v("tib"), otib:v("otib") };
+    // blank-template rows (xG and xGA both 0) carry no shot data
+    if (!(g.xg > 0 || g.xga > 0)) { g.xg = g.xga = g.xgot = g.xgota = NaN; }
+    if (!(g.xt > 0 || g.xta > 0)) { g.xt = g.xta = NaN; }
+    if (!(g.tib > 0)) { g.tib = g.otib = NaN; }
+    // a score that contradicts the points is a template leftover
+    if (isFinite(g.pts) && isFinite(g.g) && isFinite(g.ga) && g.comp !== "LC" && g.comp !== "FA") {
+      const res = g.g > g.ga ? 3 : g.g === g.ga ? 1 : 0;
+      if (res !== g.pts) { g.g = g.ga = NaN; }
+    }
+    g.gd = g.g - g.ga; g.xgd = g.xg - g.xga; g.fin = g.g - g.xg; g.keep = g.xga - g.ga;
+    out.push(g);
+  });
+  return (ttGames.v = out);
+}
+const ttSeasonLabel = y => `${y}/${String((y+1)%100).padStart(2,"0")}`;
+function ttScoped(){
+  let gs = ttGames();
+  if (ttScope === "PL") gs = gs.filter(g => g.comp === "PL");
+  return gs;
+}
+function ttRoll(gs, key, n){
+  return gs.map((g, i) => {
+    const w = gs.slice(Math.max(0, i - n + 1), i + 1).map(x => x[key]).filter(isFinite);
+    return w.length >= Math.ceil(n / 2) ? w.reduce((a,b) => a+b, 0) / w.length : null;
+  });
+}
+function ttChart(id, title, sub, gs, series, opt = {}){
+  const W = 680, H = 230, L = 34, R = 10, T = 10, B = 26;
+  const all = series.flatMap(s => s.vals).filter(v => v != null);
+  if (!all.length) return `<div class="card"><div class="hd"><h2>${esc(title)}</h2></div><div class="bd"><div class="empty">Not enough games with this data yet.</div></div></div>`;
+  let lo = Math.min(...all, ...(opt.refs || [])), hi = Math.max(...all, ...(opt.refs || []));
+  if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const pad = (hi - lo) * 0.12 || 0.5; lo -= pad; hi += pad; if (opt.floor0 && lo < 0) lo = 0;
+  const x = i => L + (gs.length < 2 ? 0 : i / (gs.length - 1)) * (W - L - R);
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), nrm = raw / mag;
+  const step = (nrm < 1.5 ? 1 : nrm < 3 ? 2 : nrm < 7 ? 5 : 10) * mag, ticks = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) ticks.push(+t.toFixed(6));
+  const dec = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  let svg = ticks.map(t => `<line class="gl" x1="${L}" x2="${W-R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text x="${L-5}" y="${(y(t)+3).toFixed(1)}" text-anchor="end">${t.toFixed(dec)}</text>`).join("");
+  (opt.refs || []).forEach(r => { svg += `<line class="ref" x1="${L}" x2="${W-R}" y1="${y(r).toFixed(1)}" y2="${y(r).toFixed(1)}"/>`; });
+  gs.forEach((g, i) => { if (i > 0 && g.season !== gs[i-1].season) {
+    const xx = ((x(i-1) + x(i)) / 2).toFixed(1);
+    svg += `<line class="sl" x1="${xx}" x2="${xx}" y1="${T}" y2="${H-B}"/>`; } });
+  const starts = []; gs.forEach((g, i) => { if (i === 0 || g.season !== gs[i-1].season) starts.push(i); });
+  starts.forEach((s0, k) => { const e = (k + 1 < starts.length ? starts[k+1] : gs.length) - 1;
+    svg += `<text class="slab" x="${((x(s0) + x(e)) / 2).toFixed(1)}" y="${H-8}" text-anchor="middle">${ttSeasonLabel(gs[s0].season)}</text>`; });
+  series.forEach(s => {
+    let d = "", pen = false;
+    s.vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); pen = true; });
+    svg += `<path class="ln" d="${d}" stroke="${s.color}"${s.dash ? ' stroke-dasharray="5 4"' : ""}/>`;
+  });
+  svg += `<line class="cur" x1="0" x2="0" y1="${T}" y2="${H-B}" visibility="hidden"/>`;
+  const cw = (W - L - R) / Math.max(1, gs.length - 1);
+  svg += gs.map((g, i) => `<rect class="hit" data-i="${i}" x="${(x(i) - cw/2).toFixed(1)}" y="${T}" width="${cw.toFixed(1)}" height="${H-T-B}"/>`).join("");
+  const leg = `<div class="tt-leg">${series.map(s => `<span><i style="background:${s.color};color:${s.color}"${s.dash ? ' class="dash"' : ""}></i>${esc(s.label)}</span>`).join("")}</div>`;
+  ttChart.defs = ttChart.defs || {}; ttChart.defs[id] = { series, dec: opt.dec != null ? opt.dec : 1 };
+  return `<div class="card"><div class="hd"><h2>${esc(title)}</h2><span class="sub">${sub}</span></div><div class="bd">${leg}
+    <svg class="tt-svg" data-tt="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${svg}</svg></div></div>`;
+}
+function renderTrends(){
+  const td = DATA.team_dashboard;
+  if (!td || !td.rows) return `<div class="card"><div class="bd"><div class="empty">The Team Dashboard data isn't in this build yet. It arrives with the next update.</div></div></div>`;
+  let gs = ttScoped();
+  if (ttSpan === "CUR") { const cur = Math.max(...gs.map(g => g.season)); gs = gs.filter(g => g.season === cur); }
+  ttTrendsGames = gs;
+  const n = ttWin, R = k => ttRoll(gs, k, n);
+  const chip = (attr, val, cur, label) => `<button class="chip" data-${attr}="${val}" aria-pressed="${val === cur}">${label}</button>`;
+  const controls = `<div class="tt-controls">
+    <div class="grp"><span class="lab">Rolling</span>${chip("ttwin", 10, ttWin, "10 games")}${chip("ttwin", 19, ttWin, "19 games")}</div>
+    <div class="grp"><span class="lab">Games</span>${chip("ttscope", "ALL", ttScope, "All competitions")}${chip("ttscope", "PL", ttScope, "Premier League")}</div>
+    <div class="grp"><span class="lab">Show</span>${chip("ttspan", "ALL", ttSpan, "Since 2024/25")}${chip("ttspan", "CUR", ttSpan, "This season")}</div></div>`;
+  // tiles: last n games against the n before
+  const avg = (arr, k) => { const v = arr.map(g => g[k]).filter(isFinite); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  const base = ttScoped(), lastN = base.slice(-n), prevN = base.slice(-2*n, -n);
+  const tile = (label, k, dec, goodUp) => { const a = avg(lastN, k), b = avg(prevN, k);
+    const d = a != null && b != null ? a - b : null;
+    const cls = d == null || Math.abs(d) < Math.pow(10, -dec) / 2 ? "" : ((d > 0) === goodUp ? "up" : "dn");
+    return `<div class="tt-tile"><div class="k">${label}</div><div class="v mono">${a == null ? "–" : a.toFixed(dec)}</div>
+      <div class="d ${cls}">${d == null ? "&nbsp;" : (d > 0 ? "+" : "") + d.toFixed(dec) + ` v previous ${n}`}</div></div>`; };
+  const tiles = `<div class="tt-tiles">${tile("Points per game","pts",2,true)}${tile("Goals","g",2,true)}${tile("Conceded","ga",2,false)}${tile("xG","xg",2,true)}${tile("xG against","xga",2,false)}${tile("xT","xt",2,true)}</div>`;
+  const sub = `rolling ${n}-game average`;
+  const charts = [
+    ttChart("xg", "xG for and against", sub, gs, [{label:"xG for", color:TT_COL.for, vals:R("xg")}, {label:"xG against", color:TT_COL.against, vals:R("xga")}], {floor0:true, dec:1}),
+    ttChart("gl", "Goals scored and conceded", sub, gs, [{label:"Scored", color:TT_COL.for, vals:R("g")}, {label:"Conceded", color:TT_COL.against, vals:R("ga")}], {floor0:true, dec:1}),
+    ttChart("pts", "Points per game", sub + " &middot; dotted lines at 2.0 and 2.5", gs, [{label:"Points per game", color:TT_COL.for, vals:R("pts")}], {refs:[2, 2.5], floor0:true, dec:1}),
+    ttChart("att", "Attack: xT v xGOT", sub + " &middot; threat built v shots on target", gs, [{label:"xT", color:TT_COL.xt, vals:R("xt")}, {label:"xGOT", color:TT_COL.xgot, vals:R("xgot")}], {floor0:true, dec:1}),
+    ttChart("def", "Defence: xT against v xGOT against", sub + " &middot; threat allowed v shots on target faced", gs, [{label:"xT against", color:TT_COL.xtA, vals:R("xta")}, {label:"xGOT against", color:TT_COL.xgotA, vals:R("xgota")}], {floor0:true, dec:1}),
+    ttChart("dif", "Goal difference v xG difference", sub + " &middot; per game", gs, [{label:"Goal difference", color:TT_COL.for, vals:R("gd")}, {label:"xG difference", color:TT_COL.against, vals:R("xgd"), dash:true}], {zero:true, refs:[0], dec:1}),
+    ttChart("fin", "Finishing and goalkeeping v expected", sub + " &middot; above 0 = better than expected", gs, [{label:"Goals minus xG", color:TT_COL.for, vals:R("fin")}, {label:"xG against minus conceded", color:TT_COL.against, vals:R("keep")}], {zero:true, refs:[0], dec:1}),
+    ttChart("tib", "Touches in the opposition box", sub, gs, [{label:"Liverpool", color:TT_COL.for, vals:R("tib")}, {label:"Opponent", color:TT_COL.against, vals:R("otib")}], {floor0:true, dec:0}),
+  ].join("");
+  const scopeNote = ttScope === "PL" ? "Premier League games only." : "All competitions. Cup games with no shot data still count for points and goals.";
+  return controls + tiles + `<div class="tt-grid">${charts}</div>
+    <div class="tt-note">From the Team Dashboard tab in your sheet, ${base.length} games. ${scopeNote} A point needs at least half the window to have data. Dashed lines mark the season breaks. Hover or tap a chart for the game and its rolling values.</div>
+    <div class="tt-tip" id="ttTip" hidden></div>`;
+}
+let ttTrendsGames = [];
+function wireTrends(){
+  document.querySelectorAll("[data-ttwin]").forEach(b => b.addEventListener("click", () => { ttWin = +b.dataset.ttwin; render(); }));
+  document.querySelectorAll("[data-ttscope]").forEach(b => b.addEventListener("click", () => { ttScope = b.dataset.ttscope; render(); }));
+  document.querySelectorAll("[data-ttspan]").forEach(b => b.addEventListener("click", () => { ttSpan = b.dataset.ttspan; render(); }));
+  const tip = document.getElementById("ttTip"); if (!tip) return;
+  document.querySelectorAll("svg[data-tt]").forEach(svg => {
+    const def = ttChart.defs[svg.dataset.tt], cur = svg.querySelector(".cur");
+    const show = (rect, ev) => {
+      const i = +rect.dataset.i, g = ttTrendsGames[i]; if (!g) return;
+      const cx = +rect.getAttribute("x") + +rect.getAttribute("width") / 2;
+      cur.setAttribute("x1", cx); cur.setAttribute("x2", cx); cur.setAttribute("visibility", "visible");
+      const score = isFinite(g.g) && isFinite(g.ga) ? ` ${g.g}-${g.ga}` : "";
+      tip.innerHTML = `<div class="t">${esc(g.team)}${score}</div><div class="m">${esc(TT_COMP_LABEL[g.comp] || g.comp)}${g.venue ? " &middot; " + esc(g.venue) : ""}${g.date ? " &middot; " + esc(g.date) : ""} &middot; ${ttSeasonLabel(g.season)}</div>`
+        + def.series.map(s => `<div class="r"><span><i style="background:${s.color}"></i>${esc(s.label)}</span><b class="mono">${s.vals[i] == null ? "–" : s.vals[i].toFixed(def.dec === 0 ? 1 : 2)}</b></div>`).join("");
+      tip.hidden = false;
+      const px = ev.clientX, py = ev.clientY;
+      tip.style.left = Math.min(px + 14, window.innerWidth - tip.offsetWidth - 8) + "px";
+      tip.style.top = Math.max(8, py - tip.offsetHeight - 10) + "px";
+    };
+    const hide = () => { tip.hidden = true; cur.setAttribute("visibility", "hidden"); };
+    svg.querySelectorAll(".hit").forEach(r => {
+      r.addEventListener("pointerenter", e => show(r, e));
+      r.addEventListener("pointermove", e => show(r, e));
+      r.addEventListener("pointerdown", e => show(r, e));
+    });
+    svg.addEventListener("pointerleave", hide);
+  });
+}
+
 function wireBigGoals(){
   document.querySelectorAll("[data-bgscope]").forEach(el => el.addEventListener("click", () => { bgScope = el.dataset.bgscope; render(); }));
 }
@@ -1497,6 +1681,12 @@ function render(){
   if (tab.kind === "fi"){
     app.innerHTML = renderFatigueTab();
     wireFatigue();
+    return;
+  }
+
+  if (tab.kind === "trend"){
+    app.innerHTML = renderTrends();
+    wireTrends();
     return;
   }
 
