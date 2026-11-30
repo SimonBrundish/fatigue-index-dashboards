@@ -331,6 +331,15 @@ tr.fi-pick{cursor:pointer}
 .tt-tip .r{display:flex;justify-content:space-between;gap:12px}
 .tt-tip .r i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .tt-note{color:var(--ink-faint);font-size:11.5px;margin-top:12px}
+.tt-cmp{grid-column:1/-1}
+.tt-pick{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.tt-pick label{display:flex;align-items:center;gap:7px;color:var(--ink-soft);font-size:12px}
+.tt-pick label i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.tt-pick select{background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);border-radius:8px;padding:6px 8px;font:inherit;font-size:12.5px;max-width:100%}
+.tt-pick .swap{background:none;border:1px solid var(--line-strong);color:var(--ink-soft);border-radius:8px;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer}
+.tt-pick .r{color:var(--ink-faint);font-size:11.5px;margin-left:auto}
+.tt-panel + .tt-panel{margin-top:6px}
+.tt-panel .pl{color:var(--ink-soft);font-size:11.5px;margin:2px 0 2px}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1530,7 +1539,7 @@ function ttGames(){
   const td = DATA.team_dashboard; if (!td || !td.rows) return (ttGames.v = []);
   const h = td.header.map(x => String(x).trim()), ix = n => h.indexOf(n);
   const I = { game:ix("Game"), team:ix("Team"), comp:ix("Competition"), venue:ix("Venue"), date:ix("Date"), pts:ix("Point"), g:ix("Goal"), ga:ix("Conceded"),
-    xg:ix("XG"), xga:ix("XGA"), xgot:ix("XGOT"), xgota:ix("XGOTa"), xt:ix("XT"), xta:ix("XTA"), poss:ix("Possession"), tib:ix("TIB"), otib:ix("Oppo TIB") };
+    xg:ix("XG"), xga:ix("XGA"), xgot:ix("XGOT"), xgota:ix("XGOTa"), xt:ix("XT"), xta:ix("XTA"), poss:ix("Possession"), tib:ix("TIB"), otib:ix("Oppo TIB"), tch:ix("Touches"), otch:ix("Oppo Touches"), lb:ix("Long Ball %"), olb:ix("Oppo LB%"), pc:ix("PC"), xttib:ix("XT/TIB") };
   const out = []; let season = 2024, lastMonth = null;
   td.rows.forEach(r => {
     const cell = k => I[k] >= 0 ? r[I[k]] : "";
@@ -1541,11 +1550,15 @@ function ttGames(){
     if (month) lastMonth = month;
     const v = k => ttNum(cell(k));
     const g = { team, comp:ttComp(cell("comp")), venue:String(cell("venue")||"").trim(), date:String(cell("date")||"").trim(), gameNo:String(cell("game")).trim(),
-      season, pts:v("pts"), g:v("g"), ga:v("ga"), xg:v("xg"), xga:v("xga"), xgot:v("xgot"), xgota:v("xgota"), xt:v("xt"), xta:v("xta"), poss:v("poss"), tib:v("tib"), otib:v("otib") };
+      season, pts:v("pts"), g:v("g"), ga:v("ga"), xg:v("xg"), xga:v("xga"), xgot:v("xgot"), xgota:v("xgota"), xt:v("xt"), xta:v("xta"), poss:v("poss"), tib:v("tib"), otib:v("otib"), tch:v("tch"), otch:v("otch"), lb:v("lb"), olb:v("olb"), pc:v("pc"), xttib:v("xttib") };
     // blank-template rows (xG and xGA both 0) carry no shot data
     if (!(g.xg > 0 || g.xga > 0)) { g.xg = g.xga = g.xgot = g.xgota = NaN; }
     if (!(g.xt > 0 || g.xta > 0)) { g.xt = g.xta = NaN; }
-    if (!(g.tib > 0)) { g.tib = g.otib = NaN; }
+    if (!(g.tib > 0)) { g.tib = g.otib = g.xttib = NaN; }
+    if (!(g.tch > 0)) { g.tch = g.otch = g.poss = g.pc = NaN; }
+    if (!(g.poss > 0)) g.poss = NaN;
+    if (!(g.lb > 0 || g.olb > 0)) { g.lb = g.olb = NaN; }
+    if (!isFinite(g.xt)) g.xttib = NaN;
     // a score that contradicts the points is a template leftover
     if (isFinite(g.pts) && isFinite(g.g) && isFinite(g.ga) && g.comp !== "LC" && g.comp !== "FA") {
       const res = g.g > g.ga ? 3 : g.g === g.ga ? 1 : 0;
@@ -1569,9 +1582,15 @@ function ttRoll(gs, key, n){
   });
 }
 function ttChart(id, title, sub, gs, series, opt = {}){
-  const W = 680, H = 230, L = 34, R = 10, T = 10, B = 26;
+  if (!series.flatMap(s => s.vals).some(v => v != null)) return `<div class="card"><div class="hd"><h2>${esc(title)}</h2></div><div class="bd"><div class="empty">Not enough games with this data yet.</div></div></div>`;
+  const leg = `<div class="tt-leg">${series.map(s => `<span><i style="background:${s.color};color:${s.color}"${s.dash ? ' class="dash"' : ""}></i>${esc(s.label)}</span>`).join("")}</div>`;
+  return `<div class="card"><div class="hd"><h2>${esc(title)}</h2><span class="sub">${sub}</span></div><div class="bd">${leg}
+    ${ttSvg(id, title, gs, series, opt)}</div></div>`;
+}
+function ttSvg(id, title, gs, series, opt = {}){
+  const W = opt.wide ? 1100 : 680, H = opt.wide ? (opt.short ? 200 : 300) : 230, L = 40, R = 10, T = 10, B = 26;
   const all = series.flatMap(s => s.vals).filter(v => v != null);
-  if (!all.length) return `<div class="card"><div class="hd"><h2>${esc(title)}</h2></div><div class="bd"><div class="empty">Not enough games with this data yet.</div></div></div>`;
+  if (!all.length) return `<div class="empty">Not enough games with this data yet.</div>`;
   let lo = Math.min(...all, ...(opt.refs || [])), hi = Math.max(...all, ...(opt.refs || []));
   if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
   const pad = (hi - lo) * 0.12 || 0.5; lo -= pad; hi += pad; if (opt.floor0 && lo < 0) lo = 0;
@@ -1580,7 +1599,7 @@ function ttChart(id, title, sub, gs, series, opt = {}){
   const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), nrm = raw / mag;
   const step = (nrm < 1.5 ? 1 : nrm < 3 ? 2 : nrm < 7 ? 5 : 10) * mag, ticks = [];
   for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) ticks.push(+t.toFixed(6));
-  const dec = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  const dec = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
   let svg = ticks.map(t => `<line class="gl" x1="${L}" x2="${W-R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text x="${L-5}" y="${(y(t)+3).toFixed(1)}" text-anchor="end">${t.toFixed(dec)}</text>`).join("");
   (opt.refs || []).forEach(r => { svg += `<line class="ref" x1="${L}" x2="${W-R}" y1="${y(r).toFixed(1)}" y2="${y(r).toFixed(1)}"/>`; });
   gs.forEach((g, i) => { if (i > 0 && g.season !== gs[i-1].season) {
@@ -1597,10 +1616,55 @@ function ttChart(id, title, sub, gs, series, opt = {}){
   svg += `<line class="cur" x1="0" x2="0" y1="${T}" y2="${H-B}" visibility="hidden"/>`;
   const cw = (W - L - R) / Math.max(1, gs.length - 1);
   svg += gs.map((g, i) => `<rect class="hit" data-i="${i}" x="${(x(i) - cw/2).toFixed(1)}" y="${T}" width="${cw.toFixed(1)}" height="${H-T-B}"/>`).join("");
-  const leg = `<div class="tt-leg">${series.map(s => `<span><i style="background:${s.color};color:${s.color}"${s.dash ? ' class="dash"' : ""}></i>${esc(s.label)}</span>`).join("")}</div>`;
-  ttChart.defs = ttChart.defs || {}; ttChart.defs[id] = { series, dec: opt.dec != null ? opt.dec : 1 };
-  return `<div class="card"><div class="hd"><h2>${esc(title)}</h2><span class="sub">${sub}</span></div><div class="bd">${leg}
-    <svg class="tt-svg" data-tt="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${svg}</svg></div></div>`;
+  ttChart.defs = ttChart.defs || {}; ttChart.defs[id] = { series: opt.both || series, dec: opt.dec != null ? opt.dec : 1 };
+  return `<svg class="tt-svg" data-tt="${id}"${opt.grp ? ` data-ttgrp="${opt.grp}"` : ""} viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${svg}</svg>`;
+}
+const TT_METRICS = [
+  { k:"pts", label:"Points per game", u:"pts", dec:2 },
+  { k:"g", label:"Goals scored", u:"goals", dec:2 }, { k:"ga", label:"Goals conceded", u:"goals", dec:2 },
+  { k:"xg", label:"xG for", u:"goals", dec:2 }, { k:"xga", label:"xG against", u:"goals", dec:2 },
+  { k:"xgot", label:"xGOT for", u:"goals", dec:2 }, { k:"xgota", label:"xGOT against", u:"goals", dec:2 },
+  { k:"xt", label:"xT for", u:"goals", dec:2 }, { k:"xta", label:"xT against", u:"goals", dec:2 },
+  { k:"gd", label:"Goal difference", u:"goals", dec:2 }, { k:"xgd", label:"xG difference", u:"goals", dec:2 },
+  { k:"fin", label:"Goals minus xG", u:"goals", dec:2 }, { k:"keep", label:"xG against minus conceded", u:"goals", dec:2 },
+  { k:"poss", label:"Possession %", u:"pct", dec:1 },
+  { k:"lb", label:"Long ball %", u:"pct", dec:1 }, { k:"olb", label:"Opponent long ball %", u:"pct", dec:1 },
+  { k:"tib", label:"Touches in opposition box", u:"tib", dec:1 }, { k:"otib", label:"Opponent touches in our box", u:"tib", dec:1 },
+  { k:"tch", label:"Touches", u:"tch", dec:0 }, { k:"otch", label:"Opponent touches", u:"tch", dec:0 },
+  { k:"xttib", label:"xT per box touch", u:"xttib", dec:3 },
+  { k:"pc", label:"PC", u:"pc", dec:1 },
+];
+let ttCmpA = "xt", ttCmpB = "xgot";
+function ttPearson(gs, a, b){
+  const p = gs.filter(g => isFinite(g[a]) && isFinite(g[b])); if (p.length < 8) return null;
+  const ma = p.reduce((s,g)=>s+g[a],0)/p.length, mb = p.reduce((s,g)=>s+g[b],0)/p.length;
+  let sab = 0, saa = 0, sbb = 0; p.forEach(g => { const da = g[a]-ma, db = g[b]-mb; sab += da*db; saa += da*da; sbb += db*db; });
+  return saa && sbb ? { r: sab / Math.sqrt(saa*sbb), n: p.length } : null;
+}
+function ttCompare(gs, n){
+  const M = k => TT_METRICS.find(m => m.k === k) || TT_METRICS[0];
+  const A = M(ttCmpA), B = M(ttCmpB), CA = TT_COL.for, CB = TT_COL.xt;
+  const sA = { label:A.label, color:CA, dec:A.dec, vals:ttRoll(gs, A.k, n) }, sB = { label:B.label, color:CB, dec:B.dec, vals:ttRoll(gs, B.k, n) };
+  const opts = cur => TT_METRICS.map(m => `<option value="${m.k}"${m.k === cur ? " selected" : ""}>${esc(m.label)}</option>`).join("");
+  const pr = A.k === B.k ? null : ttPearson(gs, A.k, B.k);
+  const rTxt = pr ? `Game by game, r = ${pr.r.toFixed(2)} over ${pr.n} games` : "";
+  const pick = `<div class="tt-pick">
+    <label><i style="background:${CA}"></i><select data-ttcmp="A" aria-label="First metric">${opts(A.k)}</select></label>
+    <button class="swap" data-ttswap type="button" aria-label="Swap metrics">&#8644; Swap</button>
+    <label><i style="background:${CB}"></i><select data-ttcmp="B" aria-label="Second metric">${opts(B.k)}</select></label>
+    <span class="r">${rTxt}</span></div>`;
+  const dec = Math.max(A.dec, B.dec);
+  let body;
+  if (A.u === B.u) {
+    const diff = ["gd","xgd","fin","keep"].some(k => k === A.k || k === B.k);
+    body = ttSvg("cmp1", A.label + " and " + B.label, gs, [sA, sB], { floor0: !diff, zero: diff, refs: diff ? [0] : [], dec, both:[sA, sB], wide:true });
+  } else {
+    // different units: two panels on the same game axis, never two y-scales on one chart
+    body = `<div class="tt-panel"><div class="pl">${esc(A.label)}</div>${ttSvg("cmp1", A.label, gs, [sA], { dec, short:true, wide:true, both:[sA, sB], grp:"cmp" })}</div>
+      <div class="tt-panel"><div class="pl">${esc(B.label)}</div>${ttSvg("cmp2", B.label, gs, [sB], { dec, short:true, wide:true, both:[sA, sB], grp:"cmp" })}</div>`;
+  }
+  const sub = `rolling ${n}-game average` + (A.u === B.u ? "" : " &middot; different units, so each has its own panel");
+  return `<div class="card tt-cmp"><div class="hd"><h2>Compare any two metrics</h2><span class="sub">${sub}</span></div><div class="bd">${pick}${body}</div></div>`;
 }
 function renderTrends(){
   const td = DATA.team_dashboard;
@@ -1625,6 +1689,7 @@ function renderTrends(){
   const tiles = `<div class="tt-tiles">${tile("Points per game","pts",2,true)}${tile("Goals","g",2,true)}${tile("Conceded","ga",2,false)}${tile("xG","xg",2,true)}${tile("xG against","xga",2,false)}${tile("xT","xt",2,true)}</div>`;
   const sub = `rolling ${n}-game average`;
   const charts = [
+    ttCompare(gs, n),
     ttChart("xg", "xG for and against", sub, gs, [{label:"xG for", color:TT_COL.for, vals:R("xg")}, {label:"xG against", color:TT_COL.against, vals:R("xga")}], {floor0:true, dec:1}),
     ttChart("gl", "Goals scored and conceded", sub, gs, [{label:"Scored", color:TT_COL.for, vals:R("g")}, {label:"Conceded", color:TT_COL.against, vals:R("ga")}], {floor0:true, dec:1}),
     ttChart("pts", "Points per game", sub + " &middot; dotted lines at 2.0 and 2.5", gs, [{label:"Points per game", color:TT_COL.for, vals:R("pts")}], {refs:[2, 2.5], floor0:true, dec:1}),
@@ -1644,22 +1709,25 @@ function wireTrends(){
   document.querySelectorAll("[data-ttwin]").forEach(b => b.addEventListener("click", () => { ttWin = +b.dataset.ttwin; render(); }));
   document.querySelectorAll("[data-ttscope]").forEach(b => b.addEventListener("click", () => { ttScope = b.dataset.ttscope; render(); }));
   document.querySelectorAll("[data-ttspan]").forEach(b => b.addEventListener("click", () => { ttSpan = b.dataset.ttspan; render(); }));
+  document.querySelectorAll("[data-ttcmp]").forEach(sel => sel.addEventListener("change", () => { if (sel.dataset.ttcmp === "A") ttCmpA = sel.value; else ttCmpB = sel.value; render(); }));
+  document.querySelectorAll("[data-ttswap]").forEach(b => b.addEventListener("click", () => { [ttCmpA, ttCmpB] = [ttCmpB, ttCmpA]; render(); }));
   const tip = document.getElementById("ttTip"); if (!tip) return;
   document.querySelectorAll("svg[data-tt]").forEach(svg => {
     const def = ttChart.defs[svg.dataset.tt], cur = svg.querySelector(".cur");
     const show = (rect, ev) => {
       const i = +rect.dataset.i, g = ttTrendsGames[i]; if (!g) return;
       const cx = +rect.getAttribute("x") + +rect.getAttribute("width") / 2;
-      cur.setAttribute("x1", cx); cur.setAttribute("x2", cx); cur.setAttribute("visibility", "visible");
+      const curs = svg.dataset.ttgrp ? [...document.querySelectorAll(`svg[data-ttgrp="${svg.dataset.ttgrp}"] .cur`)] : [cur];
+      curs.forEach(c => { c.setAttribute("x1", cx); c.setAttribute("x2", cx); c.setAttribute("visibility", "visible"); });
       const score = isFinite(g.g) && isFinite(g.ga) ? ` ${g.g}-${g.ga}` : "";
       tip.innerHTML = `<div class="t">${esc(g.team)}${score}</div><div class="m">${esc(TT_COMP_LABEL[g.comp] || g.comp)}${g.venue ? " &middot; " + esc(g.venue) : ""}${g.date ? " &middot; " + esc(g.date) : ""} &middot; ${ttSeasonLabel(g.season)}</div>`
-        + def.series.map(s => `<div class="r"><span><i style="background:${s.color}"></i>${esc(s.label)}</span><b class="mono">${s.vals[i] == null ? "–" : s.vals[i].toFixed(def.dec === 0 ? 1 : 2)}</b></div>`).join("");
+        + def.series.map(s => `<div class="r"><span><i style="background:${s.color}"></i>${esc(s.label)}</span><b class="mono">${s.vals[i] == null ? "–" : s.vals[i].toFixed(s.dec != null ? Math.max(1, s.dec) : def.dec === 0 ? 1 : 2)}</b></div>`).join("");
       tip.hidden = false;
       const px = ev.clientX, py = ev.clientY;
       tip.style.left = Math.min(px + 14, window.innerWidth - tip.offsetWidth - 8) + "px";
       tip.style.top = Math.max(8, py - tip.offsetHeight - 10) + "px";
     };
-    const hide = () => { tip.hidden = true; cur.setAttribute("visibility", "hidden"); };
+    const hide = () => { tip.hidden = true; document.querySelectorAll("svg[data-tt] .cur").forEach(c => c.setAttribute("visibility", "hidden")); };
     svg.querySelectorAll(".hit").forEach(r => {
       r.addEventListener("pointerenter", e => show(r, e));
       r.addEventListener("pointermove", e => show(r, e));
