@@ -299,6 +299,12 @@
   .search-wrap input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .search-wrap svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.5; }
 
+  .team-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .team-pick .tp-vs { color: var(--text-secondary, inherit); font-size: 12px; opacity: .7; }
+  .tp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+  .tp-dot.a { background: var(--accent); } .tp-dot.b { background: var(--accent-2); }
+  .bar-row.team-b .bar-fill { background: var(--accent-2); }
+  .bar-sub .tp-dot { margin-right: 2px; }
   select.min-select {
     font-family: inherit;
     font-size: 12.5px;
@@ -576,6 +582,11 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
           <input type="text" id="players-search" placeholder="Search player or club&hellip;">
         </div>
+        <div class="team-pick">
+          <span class="tp-dot a"></span><select class="min-select" id="players-team-a" aria-label="First club"></select>
+          <span class="tp-vs">v</span>
+          <span class="tp-dot b"></span><select class="min-select" id="players-team-b" aria-label="Second club"></select>
+        </div>
       </div>
     </div>
 
@@ -723,7 +734,16 @@
     { key: 'sprints', per90key: 'sprintsPer90', label: 'Sprints', unit: '', decimals: 1 },
     { key: 'sprintIntensity', per90key: null, label: 'Sprint intensity', unit: 'sprints/km', decimals: 2, mode: 'single' },
   ];
-  let pState = { metric: 'distance', mode: 'per90', pos: 'ALL', minMins: 90, search: '', showAll: false, sortKey: 'minutes', sortDir: 'desc' };
+  let pState = { metric: 'distance', mode: 'per90', pos: 'ALL', minMins: 90, search: '', teamA: '', teamB: '', showAll: false, sortKey: 'minutes', sortDir: 'desc' };
+  // Two-club picker: exact club match, so "Man" no longer catches both Manchester clubs
+  function pTeamPicker() {
+    const clubs = [...new Set(players.map(p => p.team))].sort((a, b) => a.localeCompare(b));
+    if (!clubs.includes(pState.teamA)) pState.teamA = '';
+    if (!clubs.includes(pState.teamB)) pState.teamB = '';
+    const opts = (cur, none) => `<option value="">${none}</option>` + clubs.map(c => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+    document.getElementById('players-team-a').innerHTML = opts(pState.teamA, 'All clubs');
+    document.getElementById('players-team-b').innerHTML = opts(pState.teamB, 'Add a second club');
+  }
 
   function pTiles() {
     const withSpeed = players.filter(p => p.topSpeed > 0);
@@ -773,12 +793,17 @@
     renderPlayers();
   }));
   document.getElementById('players-min-select').addEventListener('change', (e) => { pState.minMins = Number(e.target.value); renderPlayers(); });
+  ['a', 'b'].forEach(k => document.getElementById('players-team-' + k).addEventListener('change', (e) => {
+    pState['team' + k.toUpperCase()] = e.target.value; pState.showAll = false; renderPlayers();
+  }));
   document.getElementById('players-search').addEventListener('input', (e) => { pState.search = e.target.value.trim().toLowerCase(); renderPlayers(); });
   document.getElementById('players-show-more').addEventListener('click', () => { pState.showAll = !pState.showAll; renderPlayers(); });
 
   function pFilterEligible(forMetric, boardMode) {
     let list = players.filter(p => pState.pos === 'ALL' || p.pos === pState.pos);
     if (pState.search) list = list.filter(p => p.name.toLowerCase().includes(pState.search) || p.team.toLowerCase().includes(pState.search));
+    const picked = [pState.teamA, pState.teamB].filter(Boolean);
+    if (picked.length) list = list.filter(p => picked.includes(p.team));
     if (forMetric) {
       // Per-90 rates on tiny samples (e.g. a 1-minute cameo) extrapolate to
       // absurd values, so the leaderboard always enforces a sane floor even
@@ -802,18 +827,25 @@
     list.sort((a,b) => pValueFor(b,m) - pValueFor(a,m));
     const pTitlePrefix = (m.mode==='peak' ? 'Fastest &mdash; ' : m.mode==='single' ? 'Season leaders &mdash; ' : (pState.mode==='per90'?'Per 90 &mdash; ':'Season total &mdash; '));
     document.getElementById('players-board-title').innerHTML = pTitlePrefix + m.label + (m.unit ? ` <span class="metric-unit">(${m.unit})</span>` : '');
-    document.getElementById('players-board-count').textContent = `${list.length} qualifying player${list.length===1?'':'s'}`;
+    const two = pState.teamA && pState.teamB && pState.teamA !== pState.teamB;
+    let countTxt = `${list.length} qualifying player${list.length===1?'':'s'}`;
+    if (two) {
+      const avgOf = t => { const v = list.filter(p => p.team === t).map(p => pValueFor(p, m)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+      const side = (t, cls) => { const a = avgOf(t); return `<span class="tp-dot ${cls}"></span> ${esc(t)} avg ${a == null ? '&ndash;' : fmt(a, m.decimals)}${m.unit ? ' ' + m.unit : ''}`; };
+      document.getElementById('players-board-count').innerHTML = `${side(pState.teamA, 'a')} &middot; ${side(pState.teamB, 'b')} &middot; ${countTxt}`;
+    } else document.getElementById('players-board-count').textContent = countTxt;
     const N = pState.showAll ? Math.min(list.length, 60) : Math.min(list.length, 12);
     const max = list.length ? pValueFor(list[0], m) : 1;
     const bars = document.getElementById('players-bars');
     bars.innerHTML = list.slice(0, N).map((p, i) => {
       const v = pValueFor(p, m);
       const pct = max > 0 ? Math.max((v/max)*100, 2) : 2;
-      return `<div class="bar-row">
+      const tb = two && p.team === pState.teamB;
+      return `<div class="bar-row${tb ? ' team-b' : ''}">
         <div class="bar-rank display">${i+1}</div>
         <div class="bar-id">
           <div class="bar-name">${esc(p.name)}</div>
-          <div class="bar-sub"><span class="bar-pos ${p.pos}">${p.pos}</span><span>${esc(p.team)}</span></div>
+          <div class="bar-sub"><span class="bar-pos ${p.pos}">${p.pos}</span><span>${two ? `<span class="tp-dot ${tb ? 'b' : 'a'}"></span>` : ''}${esc(p.team)}</span></div>
         </div>
         <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
         <div class="bar-value">${fmt(v, m.decimals)}<span class="u">${m.unit}</span></div>
@@ -1128,7 +1160,7 @@
   function renderAll(){
     document.getElementById('tab-n-players').textContent = players.length;
     document.getElementById('tab-n-teams').textContent = teams.length;
-    pTiles(); pMetricPills(); renderPlayers();
+    pTiles(); pMetricPills(); pTeamPicker(); renderPlayers();
     tTiles(); tMetricPills(); renderTeams();
   }
   renderAll();
