@@ -14,16 +14,20 @@ git pull -q --ff-only origin main
 [ $# -gt 0 ] && WANT=" $* " || WANT=" fi pd hqc up city "
 
 ADD=()
-# Fatigue Index: the page plus its data folder, as split by fatigue/slim_publish.py
+# Fatigue Index and Performance Desk: the pages are edited here and only their data
+# comes from the Mac, so fill the page just pulled -- one built earlier in the run
+# could undo a newer edit
+PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
 if [[ "$WANT" == *" fi "* ]]; then
-  cp "$LA/fatigue/slim/fatigue-index.html" fatigue-index.html
-  rm -rf fatigue-data && cp -R "$LA/fatigue/slim/fatigue-data" fatigue-data
-  ADD+=(fatigue-index.html fatigue-data)
+  if "$PY" "$LA/fatigue/slim_publish.py" >/dev/null; then
+    cp "$LA/fatigue/slim/fatigue-index.html" fatigue-index.html
+    rm -rf fatigue-data && cp -R "$LA/fatigue/slim/fatigue-data" fatigue-data
+    ADD+=(fatigue-index.html fatigue-data)
+  else
+    echo "WARN: Fatigue Index publish step failed, leaving the live page as it is"
+  fi
 fi
-# Performance Desk: the page is edited here and only its data comes from the Mac, so
-# fill the page just pulled -- one built earlier in the run could undo a newer edit
 if [[ "$WANT" == *" pd "* ]]; then
-  PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
   if "$PY" -W ignore "$LA/fotmob_physical/build_perf_desk.py" >/dev/null; then
     cp "$LA/perf_desk.html" physical-performance-desk.html; ADD+=(physical-performance-desk.html)
   else
