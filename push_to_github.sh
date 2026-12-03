@@ -20,12 +20,22 @@ if [[ "$WANT" == *" fi "* ]]; then
   rm -rf fatigue-data && cp -R "$LA/fatigue/slim/fatigue-data" fatigue-data
   ADD+=(fatigue-index.html fatigue-data)
 fi
-if [[ "$WANT" == *" pd "* ]]; then cp "$LA/perf_desk.html" physical-performance-desk.html; ADD+=(physical-performance-desk.html); fi
+# Performance Desk: the page is edited here and only its data comes from the Mac, so
+# fill the page just pulled -- one built earlier in the run could undo a newer edit
+if [[ "$WANT" == *" pd "* ]]; then
+  PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
+  if "$PY" -W ignore "$LA/fotmob_physical/build_perf_desk.py" >/dev/null; then
+    cp "$LA/perf_desk.html" physical-performance-desk.html; ADD+=(physical-performance-desk.html)
+  else
+    echo "WARN: Performance Desk build failed, leaving the live page as it is"
+  fi
+fi
 if [[ "$WANT" == *" hqc "* ]]; then cp "$LA/dashboard.html" high-quality-chances.html; ADD+=(high-quality-chances.html); fi
 # Under Pressure's page is edited here; only its data comes from up_pod
 if [[ "$WANT" == *" up "* ]]; then cp "$LA/up_pod/data.json" under-pressure-data.json; ADD+=(under-pressure-data.json); fi
 if [[ "$WANT" == *" city "* ]]; then cp "$LA/city_counterfactual/city-counterfactual.html" city-counterfactual.html; ADD+=(city-counterfactual.html); fi
 
+if [ ${#ADD[@]} -eq 0 ]; then echo "Nothing to push."; exit 0; fi
 git add -A "${ADD[@]}"
 if git diff --cached --quiet; then
   echo "No changes to push -- dashboards already up to date on GitHub."
