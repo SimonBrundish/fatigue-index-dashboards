@@ -985,6 +985,50 @@ const FI_SEASON_START = {"17/18":"2017-08-12","18/19":"2018-08-12","19/20":"2019
 const DAY = 864e5;
 function fiWeek1(s){ const d = new Date(FI_SEASON_START[s] + "T00:00:00Z"); return +d - ((d.getUTCDay() + 6) % 7) * DAY; }
 function fiWeekOf(s, iso){ return Math.floor((+new Date(iso + "T00:00:00Z") - fiWeek1(s)) / (7 * DAY)) + 1; }
+// A player's weekly history with every week inside its own season. FBref files a game under the season it
+// belongs to, not when it was played (Isak's 2019/20 Copa del Rey final, played April 2021, came out as
+// 19/20 week 86), so a week that falls on or after the next season's week 1 moves to that season's week.
+function fiHist(name){
+  fiHist.c = fiHist.c || {};
+  if (fiHist.c[name]) return fiHist.c[name];
+  const src = Object.assign({}, (DATA.weekly_history || {})[name] || {});
+  if (!src["25/26"] && (DATA.weekly_2526 || {})[name]) src["25/26"] = DATA.weekly_2526[name];
+  const keys = Object.keys(FI_SEASON_START), out = {}, extra = {};
+  Object.keys(src).forEach(s => {
+    const ns = keys[keys.indexOf(s) + 1];
+    out[s] = [];
+    (src[s] || []).forEach(p => {
+      const t = fiWeek1(s) + (p.week - 1) * 7 * DAY;
+      if (ns && ns !== FI_CUR && FI_SEASON_START[s] && t >= fiWeek1(ns)) {
+        if ((p.mins || 0) > 0) { const w = Math.floor((t - fiWeek1(ns)) / (7 * DAY)) + 1;
+          ((extra[ns] = extra[ns] || {})[w] = (extra[ns][w] || 0) + p.mins); }
+      } else out[s].push(p);
+    });
+    // the gap left behind (summer, then the next season) isn't part of this season
+    if (out[s].length < (src[s] || []).length) while (out[s].length && !(out[s][out[s].length - 1].mins > 0)) out[s].pop();
+  });
+  Object.keys(extra).forEach(ns => {
+    const pts = out[ns] = (out[ns] || []).map(p => ({ ...p }));
+    Object.keys(extra[ns]).map(Number).forEach(w => {
+      const q = pts.find(p => p.week === w);
+      if (q) q.mins = (q.mins || 0) + extra[ns][w];
+      else { for (let k = (pts.length ? pts[pts.length - 1].week : 0) + 1; k < w; k++) pts.push({ week:k, mins:0 }); pts.push({ week:w, mins:extra[ns][w] }); }
+    });
+    pts.sort((a, b) => a.week - b.week);
+  });
+  return (fiHist.c[name] = out);
+}
+// one x-axis length for every player's season chart: the longest season on record across the squad
+function fiAxisWeeks(){
+  if (fiAxisWeeks.v) return fiAxisWeeks.v;
+  const names = Object.keys(DATA.fatigue_index || {});
+  let m = 52;
+  names.forEach(n => {
+    Object.values(fiHist(n)).forEach(pts => { if (pts.length) m = Math.max(m, pts[pts.length - 1].week); });
+    const cur = (DATA.fatigue_index[n] || {}).weekly || []; if (cur.length) m = Math.max(m, cur[cur.length - 1].week);
+  });
+  return (fiAxisWeeks.v = m);
+}
 function fiSpells(name){
   const j = fiInj(name); if (!j) return [];
   const today = j.as_of || new Date().toISOString().slice(0,10);
@@ -1033,8 +1077,7 @@ const FI_SEASON_COL = {"17/18":"#9085e9","18/19":"#8fd94a","19/20":"#3987e5","20
 const FI_CUR = "26/27";
 let fiHidden = new Set();
 function fiSeries(name){
-  const hist = Object.assign({}, (DATA.weekly_history || {})[name] || {});
-  if (!hist["25/26"] && (DATA.weekly_2526 || {})[name]) hist["25/26"] = DATA.weekly_2526[name];
+  const hist = fiHist(name);
   const out = Object.keys(hist).sort()
     // a season of nothing but zeros (before he joined) draws a flat line on the axis; leave it out
     .filter(s => (hist[s] || []).some(p => (p.mins || 0) > 0))
@@ -1046,7 +1089,7 @@ function fiChart(name){
   const series = fiSeries(name);
   const shown = series.filter(x => !fiHidden.has(x.s) || x.cur);
   const cur = series[series.length - 1].pts;
-  const maxWeek = Math.max(10, ...shown.map(x => x.pts.length ? x.pts[x.pts.length-1].week : 0));
+  const maxWeek = fiAxisWeeks();
   const maxMins = Math.max(200, ...shown.flatMap(x => x.pts.map(p => p.mins || 0)));
   const yTop = Math.ceil(maxMins / 50) * 50;
   const W = 640, H = 260, L = 38, R = 70, T = 12, B = 26;
@@ -1159,7 +1202,7 @@ function fiCareerTable(name){
 }
 // one continuous 4-week rolling line across every season he has weekly data for, then 26/27
 function fiCareer(name){
-  const hist = (DATA.weekly_history || {})[name] || {};
+  const hist = Object.assign({}, fiHist(name)); if (!(DATA.weekly_history || {})[name] || !DATA.weekly_history[name]["25/26"]) delete hist["25/26"];
   const seasons = Object.keys(hist).sort().filter(s => (hist[s] || []).some(p => (p.mins || 0) > 0));
   if (!seasons.length) return `<div class="empty" style="padding:10px 0;text-align:left">No historic weekly data.</div>`;
   const stream = [], cmeta0 = (DATA.career_meta || {})[name] || {};
@@ -1243,8 +1286,7 @@ function fiMatchLast(){
   return Math.max(0, ...(DATA.match_records || []).filter(r => r.date).map(r => fiWeekOf(FI_CUR, r.date)));
 }
 function fiStream(name){
-  const hist = Object.assign({}, (DATA.weekly_history || {})[name] || {});
-  if (!hist["25/26"] && (DATA.weekly_2526 || {})[name]) hist["25/26"] = DATA.weekly_2526[name];
+  const hist = fiHist(name);
   const cmeta = (DATA.career_meta || {})[name] || {};
   const out = [];
   Object.keys(hist).sort().forEach(s => {
