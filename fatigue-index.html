@@ -664,7 +664,7 @@ function workloadMethod(){
   them in a row, so the first game after a proper rest is 0. Over ${(WL.risk.apps||0).toLocaleString()} appearances by current Premier League players
   there were ${(WL.risk.events||0).toLocaleString()} soft-tissue injuries starting within 7 days of a game. Soft-tissue injuries per 1,000 games (games in brackets):</p>
   <div style="overflow-x:auto"><table><thead><tr><th class="l">Game in the run</th><th class="num">All</th>${ages.map(a=>`<th class="num">${a}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-  <p style="font-size:12px;color:var(--ink-faint)">${W.b2b_run!=null?`Back-to-back run carries ${(W.b2b_run*100).toFixed(0)}% of the index (Simon, 7 Dec 2026): the current run is scored 0–100 from the injury rate for the player's age band at that point of a run, never falling as the run grows. Backtest AUC unchanged at 0.665.`:'Shown alongside the index; back-to-back runs are not part of the score.'} Injury dates come from Transfermarkt and are approximate.</p>`;
+  <p style="font-size:12px;color:var(--ink-faint)">${W.b2b_run!=null?`Back-to-back run was added at a weight of ${(W.b2b_run*100).toFixed(0)}% (Simon, 7 Dec 2026), with the other weights scaled by 0.95: the current run is scored 0–100 from the injury rate for the player's age band at that point of a run, never falling as the run grows. Backtest AUC unchanged at 0.665.`:'Shown alongside the index; back-to-back runs are not part of the score.'} Injury dates come from Transfermarkt and are approximate.</p>`;
 }
 
 /* ---------- method ---------- */
