@@ -626,7 +626,7 @@ function workloadBlock(p, injuries){
   // weekly minutes across every season on one timeline
   const pts=[]; const seps=[];
   for(const k of seasons){ const wk=(w.wk&&w.wk[k])||[]; const w1=wlWeek1(k); seps.push({i:pts.length,k});
-    wk.forEach((m,i)=>{ const d=new Date(w1); d.setUTCDate(d.getUTCDate()+7*i); pts.push({d:isoD(d),m:m||0,k,wn:i+1}); }); }
+    wk.forEach((m,i)=>{ const d=new Date(w1); d.setUTCDate(d.getUTCDate()+7*i); if(WL.as_of && isoD(d)>WL.as_of) return; pts.push({d:isoD(d),m:m||0,k,wn:i+1}); }); }
   let chart='';
   if(pts.length>4){
     const Wd=560,H=150,L=34,R=6,T=10,B=20, iw=(Wd-L-R)/pts.length;
