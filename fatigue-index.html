@@ -233,7 +233,7 @@ const DATA = await loadFatigueData();
 const BIOS = DATA.bios || {};
 const RAWSNAPS = DATA.snapshots || {[DATA.as_of]: {players:DATA.players, teams:DATA.teams}};
 // merge static bio fields into each per-snapshot player row
-const SCORE_ORDER = ["injury_hist","season_load","congestion","min_acwr","hi_acwr","hi_pct_swing","sprint_spike","age_youth","travel"];
+const SCORE_ORDER = DATA.score_order || ["injury_hist","season_load","congestion","min_acwr","hi_acwr","hi_pct_swing","sprint_spike","age_youth","travel"].concat(DATA.weights&&DATA.weights.b2b_run!=null?["b2b_run"]:[]);
 const SNAPS = {};
 for(const [d,s] of Object.entries(RAWSNAPS))
   SNAPS[d] = {teams:s.teams, players:s.players.map(r=>{
@@ -245,11 +245,11 @@ const DATES = Object.keys(SNAPS).sort();
 const ALLPLAYERS = [].concat(...DATES.map(d=>SNAPS[d].players));
 const SERIES = DATA.series||{}, W = DATA.weights, STD = DATA.standards;
 const INJURIES = DATA.injuries||{};
-const SCOREKEYS = SCORE_ORDER;
+const SCOREKEYS = SCORE_ORDER.filter(k=>W[k]!=null);
 const SCORELAB = {injury_hist:"Prior injury burden",season_load:"Season load vs history",
   congestion:"Fixture congestion",min_acwr:"Minutes ACWR",hi_acwr:"Hi-intensity ACWR",
   sprint_spike:"Sprint load spike",hi_pct_swing:"Hi-speed % swing",age_youth:"Age / youth",
-  travel:"International travel"};
+  travel:"International travel",b2b_run:"Back-to-back run"};
 let cur = {date: DATES[DATES.length-1], view:'players', sort:'index', dir:-1,
            club:'', role:'', band:'', q:'', early:false, ranked:false, minwin:'1', comp:'pl'};
 const HAS_OTHER_COMPS = ALLPLAYERS.some(p => (p.cl_min||0) > 0 || (p.cup_min||0) > 0);
@@ -664,7 +664,7 @@ function workloadMethod(){
   them in a row, so the first game after a proper rest is 0. Over ${(WL.risk.apps||0).toLocaleString()} appearances by current Premier League players
   there were ${(WL.risk.events||0).toLocaleString()} soft-tissue injuries starting within 7 days of a game. Soft-tissue injuries per 1,000 games (games in brackets):</p>
   <div style="overflow-x:auto"><table><thead><tr><th class="l">Game in the run</th><th class="num">All</th>${ages.map(a=>`<th class="num">${a}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-  <p style="font-size:12px;color:var(--ink-faint)">Shown alongside the index; back-to-back runs are not part of the score. Injury dates come from Transfermarkt and are approximate.</p>`;
+  <p style="font-size:12px;color:var(--ink-faint)">${W.b2b_run!=null?`Back-to-back run carries ${(W.b2b_run*100).toFixed(0)}% of the index (Simon, 7 Dec 2026): the current run is scored 0–100 from the injury rate for the player's age band at that point of a run, never falling as the run grows. Backtest AUC unchanged at 0.665.`:'Shown alongside the index; back-to-back runs are not part of the score.'} Injury dates come from Transfermarkt and are approximate.</p>`;
 }
 
 /* ---------- method ---------- */
@@ -672,7 +672,7 @@ function renderMethod(){
   const wrows = SCOREKEYS.map(k=>`<tr><td class="l">${SCORELAB[k]}</td><td class="num">${(W[k]*100).toFixed(0)}%</td></tr>`).join('');
   document.getElementById('method').innerHTML = `
   <h3>What the index is</h3>
-  <p>A 0–100 blend of nine signals, computed per player as-of a chosen date.
+  <p>A 0–100 blend of ${SCOREKEYS.length} signals, computed per player as-of a chosen date.
   <b>Green &lt;40 · Amber 40–65 · Red &gt;65.</b> A fatigue-response bonus of up to
   ${DATA.resp_max_nudge||12} points is added when top speed, sprint output and high-speed share
   are <i>all</i> declining against the player's own recent baseline.</p>
