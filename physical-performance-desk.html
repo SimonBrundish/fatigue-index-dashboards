@@ -800,8 +800,11 @@
 
   function pFilterEligible(forMetric, boardMode) {
     let list = players.filter(p => pState.pos === 'ALL' || p.pos === pState.pos);
-    if (pState.search) list = list.filter(p => p.name.toLowerCase().includes(pState.search) || p.team.toLowerCase().includes(pState.search));
     const picked = [pState.teamA, pState.teamB].filter(Boolean);
+    // With clubs picked, a search that just names one of them (e.g. "liverp") is
+    // redundant and would hide the other club's players, so it only narrows by name.
+    const q = pState.search && !(picked.length && picked.some(t => t.toLowerCase().includes(pState.search))) ? pState.search : '';
+    if (q) list = list.filter(p => p.name.toLowerCase().includes(q) || (!picked.length && p.team.toLowerCase().includes(q)));
     if (picked.length) list = list.filter(p => picked.includes(p.team));
     if (forMetric) {
       // Per-90 rates on tiny samples (e.g. a 1-minute cameo) extrapolate to
