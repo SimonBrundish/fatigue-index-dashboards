@@ -1949,8 +1949,28 @@ function broadcastHeight(){
 new ResizeObserver(broadcastHeight).observe(document.documentElement);
 
 // ---------- boot ----------
+// an open spell (no return date) is closed once the player has played minutes after it began:
+// return taken as the day before his first game back, so a lagging injury feed can't keep him red
+function closeReturnedSpells(data){
+  const pub = data.fi_published || {}, recs = data.match_records || [];
+  const iso = t => new Date(t).toISOString().slice(0,10);
+  Object.keys(pub).forEach(name => {
+    const j = pub[name]; if (!j || !j.spells) return;
+    const played = recs.filter(r => r.player === name && (+(r.stats || {}).Mins || 0) > 0).map(r => r.date).sort();
+    j.spells.forEach(sp => {
+      if (sp.until && !sp.current) return;
+      const back = played.find(d => d > sp.from);
+      if (!back) return;
+      sp.until = iso(+new Date(back) - DAY);
+      sp.days = Math.round((+new Date(sp.until) - +new Date(sp.from)) / DAY) + 1;
+      sp.current = false; sp.return_inferred = back;
+      if (j.current && j.current.from === sp.from) j.current = null;
+    });
+  });
+}
 fetch("under-pressure-data.json").then(r => r.json()).then(data => {
   DATA = data;
+  closeReturnedSpells(DATA);
   const dt = new Date();
   document.getElementById("lastUpdated").textContent = "data as of latest pull";
   render();
