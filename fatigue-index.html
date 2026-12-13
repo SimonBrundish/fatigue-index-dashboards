@@ -301,7 +301,7 @@ document.getElementById('views').onclick = e => {
 };
 
 /* ---------- filters ---------- */
-for(const c of [...new Set(Object.values(BIOS).map(p=>p.club).filter(Boolean))].sort())
+for(const c of [...new Set(ALLPLAYERS.map(p=>p.club).filter(Boolean))].sort())
   document.getElementById('f-club').add(new Option(c,c));
 const bind = (id,k)=>{ const el=document.getElementById(id);
   el.oninput = ()=>{ cur[k]= el.type==='checkbox'?el.checked:el.value; render(); }; };
