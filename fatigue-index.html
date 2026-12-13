@@ -544,7 +544,7 @@ function openDrawer(id){
       <span class="t"><i style="width:${off?0:s}%;background:${scoreColor(s)}"></i></span>
       <span class="v">${off?'n/a':fmt(s,0)}</span></div>`;
   }).join('');
-  const rows = (SERIES[id]||[]).map(r=>({d:r.d,comp:r.c||'PL',est:!!r.est,unused:!!r.u,min:r.m,km:r.km,hi:r.hi,spr:r.sp,sprints:r.sc,tsp:r.ts,hipct:r.hp}));
+  const rows = (SERIES[id]||[]).map(r=>({d:r.d,comp:(r.c==='Other club'&&r.t)?'for '+r.t:(r.c||'PL'),est:!!r.est,unused:!!r.u,min:r.m,km:r.km,hi:r.hi,spr:r.sp,sprints:r.sc,tsp:r.ts,hipct:r.hp}));
   const rr = rows.map(r=>r.hi!=null && r.min? {...r, hi90: r.hi/r.min*90, spr90:r.spr/r.min*90}:r);
   const ml = rows.slice(-12).reverse().map(r=>{
     const detail = r.hi!=null ? `· HI ${r.hi}m · ${r.sprints||0} spr · ${r.tsp||'?'}kmh`
