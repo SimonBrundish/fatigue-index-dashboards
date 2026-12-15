@@ -289,9 +289,26 @@ function niceTicks(lo, hi, n){
   for(let v=start; v<=hi+1e-9; v+=step) ticks.push(+v.toFixed(6));
   return ticks;
 }
-function scatterBlock(teams){
+const SCATTER = {
+  for: {x:"f_hqc_share", y:"f_hqc_cr", n:"f_hqc", sh:"f_shots",
+    title:"Creating vs converting high-quality chances",
+    hint:"Each dot is a team. Right = creates a bigger share of high-quality chances; up = converts them at a higher rate.",
+    q:["efficient, low volume","creates &amp; finishes","struggles both ends","creates plenty, wasteful"],
+    xl:"HQC share of shots — creating →", yl:"HQC conversion rate — finishing →",
+    tx:"HQC share of shots", ty:"HQC conversion", meta:(h,n)=>`${h} HQC of ${n} shots`,
+    aria:"Teams plotted by HQC share of shots against HQC conversion rate"},
+  against: {x:"a_hqc_share", y:"a_hqc_cr", n:"a_hqc", sh:"a_shots",
+    title:"Against: allowing vs being punished",
+    hint:"Each dot is a team's defence. Right = a bigger share of the shots it faces are high-quality chances; up = opponents convert those chances at a higher rate. Bottom left is best.",
+    q:["few allowed, but punished","leaky &amp; punished","tight at the back","allows plenty, gets away with it"],
+    xl:"HQC share of shots faced — allowing →", yl:"Opponents' HQC conversion — punished →",
+    tx:"HQC share of shots faced", ty:"Opponents' HQC conversion", meta:(h,n)=>`${h} HQC conceded from ${n} shots faced`,
+    aria:"Teams plotted by HQC share of shots faced against opponents' HQC conversion rate"},
+};
+function scatterBlock(teams, mode="for"){
+  const C = SCATTER[mode];
   const W=680,H=440,pad={l:50,r:20,t:16,b:44};
-  const xs = teams.map(t=>t.f_hqc_share||0), ys = teams.map(t=>t.f_hqc_cr||0);
+  const xs = teams.map(t=>t[C.x]||0), ys = teams.map(t=>t[C.y]||0);
   const xMin=Math.min(...xs), xMax=Math.max(...xs), yMin=Math.min(...ys), yMax=Math.max(...ys);
   const xPad=(xMax-xMin)*0.15||2, yPad=(yMax-yMin)*0.15||2;
   const x0=Math.max(0,xMin-xPad), x1=xMax+xPad, y0=Math.max(0,yMin-yPad), y1=yMax+yPad;
@@ -307,14 +324,14 @@ function scatterBlock(teams){
   const avgLines = `<line x1="${sx(avgX)}" x2="${sx(avgX)}" y1="${pad.t}" y2="${H-pad.b}" class="gl avg"/>
     <line x1="${pad.l}" x2="${W-pad.r}" y1="${sy(avgY)}" y2="${sy(avgY)}" class="gl avg"/>`;
 
-  const byX = teams.slice().sort((a,b)=>(b.f_hqc_share||0)-(a.f_hqc_share||0));
-  const byY = teams.slice().sort((a,b)=>(b.f_hqc_cr||0)-(a.f_hqc_cr||0));
-  const labelSet = new Set([byX[0], byX[byX.length-1], byY[0], byY[byY.length-1]].filter(Boolean).map(t=>t.team));
+  const byX = teams.slice().sort((a,b)=>(b[C.x]||0)-(a[C.x]||0));
+  const byY = teams.slice().sort((a,b)=>(b[C.y]||0)-(a[C.y]||0));
+  const labelSet = new Set([byX[0], byX[byX.length-1], byY[0], byY[byY.length-1]].filter(Boolean).map(t=>t.team).concat(["Liverpool"]));
 
   const dots = teams.map(t=>{
-    const cx=sx(t.f_hqc_share||0), cy=sy(t.f_hqc_cr||0);
+    const cx=sx(t[C.x]||0), cy=sy(t[C.y]||0);
     const lbl = labelSet.has(t.team) ? `<text x="${cx}" y="${cy-10}" class="dotlbl" text-anchor="middle">${esc(t.team)}</text>` : "";
-    return `<g class="dotg" tabindex="0" data-team="${esc(t.team)}" data-x="${fmt(t.f_hqc_share,1)}" data-y="${fmt(t.f_hqc_cr,1)}" data-hqc="${int(t.f_hqc)}" data-shots="${int(t.f_shots)}">
+    return `<g class="dotg" tabindex="0" data-team="${esc(t.team)}" data-x="${fmt(t[C.x],1)}" data-y="${fmt(t[C.y],1)}" data-hqc="${int(t[C.n])}" data-shots="${int(t[C.sh])}" data-mode="${mode}">
       <circle cx="${cx}" cy="${cy}" r="13" class="hit"/>
       <circle cx="${cx}" cy="${cy}" r="5" class="dot"/>
       ${lbl}
@@ -322,25 +339,28 @@ function scatterBlock(teams){
   }).join("");
 
   const midY=(pad.t+H-pad.b)/2;
-  return `<h2 class="sec">Creating vs converting high-quality chances</h2>
-    <p class="scatterhint">Each dot is a team. Right = creates a bigger share of high-quality chances; up = converts them at a higher rate.
+  return `<h2 class="sec">${C.title}</h2>
+    <p class="scatterhint">${C.hint}
       Solid guide lines mark the average across qualified teams.</p>
     <div class="scatterwrap">
-      <svg viewBox="0 0 ${W} ${H}" class="scatter" role="img" aria-label="Teams plotted by HQC share of shots against HQC conversion rate">
+      <svg viewBox="0 0 ${W} ${H}" class="scatter" role="img" aria-label="${C.aria}">
         ${gridlines}${avgLines}
-        <text x="${pad.l+4}" y="${pad.t+12}" class="qtx" text-anchor="start">efficient, low volume</text>
-        <text x="${W-pad.r-4}" y="${pad.t+12}" class="qtx" text-anchor="end">creates &amp; finishes</text>
-        <text x="${pad.l+4}" y="${H-pad.b-8}" class="qtx" text-anchor="start">struggles both ends</text>
-        <text x="${W-pad.r-4}" y="${H-pad.b-8}" class="qtx" text-anchor="end">creates plenty, wasteful</text>
+        <text x="${pad.l+4}" y="${pad.t+12}" class="qtx" text-anchor="start">${C.q[0]}</text>
+        <text x="${W-pad.r-4}" y="${pad.t+12}" class="qtx" text-anchor="end">${C.q[1]}</text>
+        <text x="${pad.l+4}" y="${H-pad.b-8}" class="qtx" text-anchor="start">${C.q[2]}</text>
+        <text x="${W-pad.r-4}" y="${H-pad.b-8}" class="qtx" text-anchor="end">${C.q[3]}</text>
         ${dots}
-        <text x="${(pad.l+W-pad.r)/2}" y="${H-6}" class="axislab" text-anchor="middle">HQC share of shots — creating →</text>
-        <text x="14" y="${midY}" class="axislab" text-anchor="middle" transform="rotate(-90 14 ${midY})">HQC conversion rate — finishing →</text>
+        <text x="${(pad.l+W-pad.r)/2}" y="${H-6}" class="axislab" text-anchor="middle">${C.xl}</text>
+        <text x="14" y="${midY}" class="axislab" text-anchor="middle" transform="rotate(-90 14 ${midY})">${C.yl}</text>
       </svg>
-      <div class="stip" id="stip" hidden></div>
+      <div class="stip" hidden></div>
     </div>`;
 }
 function wireScatter(container){
-  const tip = container.querySelector("#stip");
+  container.querySelectorAll(".scatterwrap").forEach(w=>wireOneScatter(w));
+}
+function wireOneScatter(container){
+  const tip = container.querySelector(".stip");
   if(!tip) return;
   const position = evt=>{
     if(!evt) return;
@@ -352,9 +372,10 @@ function wireScatter(container){
     tip.replaceChildren();
     const name=document.createElement("div"); name.className="tteam"; name.textContent=d.team; tip.appendChild(name);
     const row=(label,val)=>{ const r=document.createElement("div"); r.textContent=label+": "; const b=document.createElement("b"); b.textContent=val; r.appendChild(b); return r; };
-    tip.appendChild(row("HQC share of shots", d.x+"%"));
-    tip.appendChild(row("HQC conversion", d.y+"%"));
-    const meta=document.createElement("div"); meta.className="dim"; meta.textContent=`${d.hqc} HQC of ${d.shots} shots`; tip.appendChild(meta);
+    const C=SCATTER[d.mode||"for"];
+    tip.appendChild(row(C.tx, d.x+"%"));
+    tip.appendChild(row(C.ty, d.y+"%"));
+    const meta=document.createElement("div"); meta.className="dim"; meta.textContent=C.meta(d.hqc,d.shots); tip.appendChild(meta);
     tip.hidden=false;
     position(evt);
     g.classList.add("active");
@@ -392,7 +413,8 @@ function renderTeams(){
     <div class="cards">${cards.map(([l,n,b,m])=>
       `<div class="card"><div class="lab">${l}</div><div class="name">${n}</div><div class="big">${b}</div><div class="meta">${m}</div></div>`).join("")}</div>`;
 
-  html += scatterBlock(qual);
+  html += scatterBlock(qual, "for");
+  html += scatterBlock(qual, "against");
 
   const cols = [
     {k:"team",h:"Team",f:v=>v},
