@@ -543,11 +543,12 @@ function buildSquadSummaryRaw(records){
     XT100: p._xtTch >= 100 ? Math.round((p._xt / p._xtTch) * 10000) / 100 : null,
     EPV90: p._epvMins > 0 ? Math.round((p._epvNet / p._epvMins) * 9000) / 100 : null,
     MinGBCC: (p.Goals + p["Big Chances"]) > 0 ? Math.round(p.Mins / (p.Goals + p["Big Chances"])) : null,
+    MinGA: (p.Goals + p.Assists) > 0 ? Math.round(p.Mins / (p.Goals + p.Assists)) : null,
   }));
 }
 function buildSquadSummaryFI(records, matches, intl){
   const scope = new Set((matches || []).map(m => m.tab));
-  const blankRow = player => ({ player, Games:0, Mins:0, Goals:0, Assists:0, Shots:0, SOT:0, "Big Chances":0, Touches:0, GBCC:0, PassPct:null, XT100:null, EPV90:null, MinGBCC:null });
+  const blankRow = player => ({ player, Games:0, Mins:0, Goals:0, Assists:0, Shots:0, SOT:0, "Big Chances":0, Touches:0, GBCC:0, PassPct:null, XT100:null, EPV90:null, MinGBCC:null, MinGA:null });
   const rows = {};
   buildSquadSummaryRaw(records).forEach(r => rows[r.player] = r);
   const names = new Set([...Object.keys(rows), ...Object.keys(DATA.fatigue_index || {}), ...(intl ? Object.keys(DATA.internationals || {}) : [])]);
@@ -567,6 +568,7 @@ function buildSquadSummaryFI(records, matches, intl){
       if (!fi && (i.Mins || 0) > 0){ r.Mins += i.Mins; }
     }
     r.MinGBCC = (r.Goals + r["Big Chances"]) > 0 ? Math.round(r.Mins / (r.Goals + r["Big Chances"])) : null;
+    r.MinGA = (r.Goals + r.Assists) > 0 ? Math.round(r.Mins / (r.Goals + r.Assists)) : null;
     if (r.Mins > 0 || rows[name]) out.push(r);
   }
   return out;
@@ -577,11 +579,12 @@ const SUM_TITLES = {
   XT100: "xT per 100 touches: Dr Barts' XT divided by touches, times 100 (needs 100+ touches). Higher is better.",
   EPV90: "EPV added per 90: EPV created minus EPV received, per 90 minutes. Higher is better.",
   MinGBCC: "Minutes per goal or big chance created. Lower is better.",
+  MinGA: "Minutes per goal or assist. Lower is better.",
   GBCC: "Games with a goal or a big chance created, out of games played. Sorts by the count.",
 };
 function renderSquadSummary(records, matches, intl){
   const rows = buildSquadSummaryFI(records, matches, intl);
-  const cols = [...SUM_COLS, ["PassPct","Pass %"], ["XT100","xT100"], ["EPV90","EPV added p90"], ["MinGBCC","minGBCC"], ["GBCC","G/BCC games"]];
+  const cols = [...SUM_COLS, ["PassPct","Pass %"], ["XT100","xT100"], ["EPV90","EPV added p90"], ["MinGA","Mins/GA"], ["MinGBCC","minGBCC"], ["GBCC","G/BCC games"]];
   const blank = squadSort.dir === -1 ? -Infinity : Infinity;  // players without a value always sort last
   rows.sort((a,b) => {
     const av = a[squadSort.col] ?? blank, bv = b[squadSort.col] ?? blank;
@@ -1911,7 +1914,7 @@ function wireInteractions(records, matches, tab){
   document.querySelectorAll("#squadSummary thead th[data-col]").forEach(el => {
     el.addEventListener("click", () => {
       const col = el.dataset.col;
-      squadSort.dir = (squadSort.col === col) ? squadSort.dir * -1 : (col === "MinGBCC" ? 1 : -1);
+      squadSort.dir = (squadSort.col === col) ? squadSort.dir * -1 : ((col === "MinGBCC" || col === "MinGA") ? 1 : -1);
       squadSort.col = col;
       render();
     });
