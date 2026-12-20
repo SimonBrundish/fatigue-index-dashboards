@@ -1457,10 +1457,10 @@ function renderFatigueTab(){
   return `<div class="stack">
     <div class="card ivory"><div class="hd"><h2>Squad availability</h2><span class="sub">last 10 weeks of 2025&ndash;26 and every 2026&ndash;27 week &middot; tap a cell for detail</span></div>
       <div class="bd">${fiAvail()}</div></div>
+    <div class="card"><div class="hd"><h2>Squad load</h2><span class="sub">tap a player to see their panel below &middot; tap a column to sort &middot; <span class="inj-name" style="cursor:default">Red name</span> = currently injured</span></div>
+      <div class="bd" id="fiTable">${renderFiTable()}</div></div>
     <div class="card"><div class="hd"><h2 id="fiName">${pname(fiPlayer)}</h2><span class="sub">Fatigue Index &middot; 2026&ndash;27</span></div>
       <div class="bd" id="fiPlayer">${renderFiPlayer(fiPlayer)}</div></div>
-    <div class="card"><div class="hd"><h2>Squad load</h2><span class="sub">tap a player &middot; tap a column to sort &middot; <span class="inj-name" style="cursor:default">Red name</span> = currently injured</span></div>
-      <div class="bd" id="fiTable">${renderFiTable()}</div></div>
   </div>`;
 }
 
