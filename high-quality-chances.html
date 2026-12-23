@@ -222,6 +222,10 @@ function setView(v){ state.view=v;
   render();
 }
 function scope(){ return DASH.scopes[state.season]; }
+/* creators known for goals only (FotMob fallback): chances would equal assists, so hide creation figures */
+function goalsOnly(sc){ const cr=(sc&&sc.creators)||[]; if(!cr.length) return false;
+  const cc=cr.reduce((t,c)=>t+(c.cc||0),0), a=cr.reduce((t,c)=>t+(c.assists||0),0); return cc < a*1.5; }
+const GOALS_ONLY_MSG = "This season\u2019s shot data (FotMob, while Understat is behind) only names the passer when the shot was scored, so chance-creation figures would just repeat assists. Hidden until a source that names the passer on every shot is in.";
 
 /* ================= KPIs ================= */
 function renderKPIs(){
@@ -404,7 +408,8 @@ function renderTeams(){
   const cards = [
     ["Best HQC finishers", c1.team, fmt(c1.f_hqc_cr,1,"%"), `${c1.f_hqc_g}/${c1.f_hqc} · non-pen ${fmt(c1.f_np_hqc_cr,1,"%")}`],
     ["Most HQC / shot", c2.team, fmt(c2.f_hqc_share,1,"%"), `${c2.f_hqc} HQC of ${c2.f_shots} shots`],
-    ["Purest creators", c6.team, fmt(c6.f_cr_hqc_c_share,1,"%"), `${c6.f_cr_hqc_c} of ${c6.f_cr_cc} chances made`],
+    goalsOnly(sc) ? ["Purest creators", "\u2014", "\u2013", "waiting on full chance data"]
+                  : ["Purest creators", c6.team, fmt(c6.f_cr_hqc_c_share,1,"%"), `${c6.f_cr_hqc_c} of ${c6.f_cr_cc} chances made`],
     ["Concedes most HQC", c3.team, fmt(c3.a_hqc_pm,2), `per match · ${c3.a_hqc} total`],
     ["Leakiest by share", c4.team, fmt(c4.a_hqc_share,1,"%"), `of ${c4.a_shots} shots faced`],
     ["Best HQC goal +/−", c5.team, sign(c5.hqc_g_diff,0), `${c5.f_hqc_g} scored − ${c5.a_hqc_g} conceded`],
@@ -551,6 +556,7 @@ function renderShooters(){
 /* ================= PLAYERS — creating ================= */
 function renderCreators(){
   const sc = scope();
+  if(goalsOnly(sc)){ $("#pbody").innerHTML = `<h2 class="sec">Creators</h2><p class="note">${GOALS_ONLY_MSG}</p>`; return; }
   const cr = (sc.creators||[]).map(c=>({...c}));
   const maxCC = Math.max(...cr.map(c=>c.cc), 1);
   const defMin = maxCC < 16 ? 3 : (state.season==="all" ? 20 : 8);
@@ -742,7 +748,9 @@ function lfcFinishers(all){
     {k:"ont",h:"On target",grp:1}, {k:"sq",h:"xGOT − xG on target",f:v=>v===null?"–":sign(v,2),c:cls},
   ], rows, "fin");
 }
+function lfcGoalsOnly(all){ const c=all.filter(s=>s.creator); return c.length>0 && c.every(s=>s.out==="goal"); }
 function lfcCreators(all){
+  if(lfcGoalsOnly(all)){ lfcTable("Creators", GOALS_ONLY_MSG, [{k:"name",h:"Player"}], [], "cre"); return; }
   const by={};
   sideFilter(all).filter(s=>s.creator).forEach(s=>{
     const p = by[s.creator] ||= {name:s.creator, cc:0, assists:0, xa:0, hqc_c:0, hqc_ast:0, xgot:0};
@@ -756,6 +764,7 @@ function lfcCreators(all){
   ], rows, "cre");
 }
 function lfcPairs(all){
+  if(lfcGoalsOnly(all)){ lfcTable("Creator \u2192 finisher", GOALS_ONLY_MSG, [{k:"pair",h:"Creator \u2192 finisher"}], [], "pairs"); return; }
   const by={};
   sideFilter(all).filter(s=>s.creator).forEach(s=>{
     const k=s.creator+"→"+s.shooter;
