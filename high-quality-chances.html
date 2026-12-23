@@ -408,7 +408,7 @@ function renderTeams(){
   const cards = [
     ["Best HQC finishers", c1.team, fmt(c1.f_hqc_cr,1,"%"), `${c1.f_hqc_g}/${c1.f_hqc} · non-pen ${fmt(c1.f_np_hqc_cr,1,"%")}`],
     ["Most HQC / shot", c2.team, fmt(c2.f_hqc_share,1,"%"), `${c2.f_hqc} HQC of ${c2.f_shots} shots`],
-    goalsOnly(sc) ? ["Purest creators", "\u2014", "\u2013", "waiting on full chance data"]
+    (goalsOnly(sc) || c6.f_cr_hqc_c_share==null) ? ["Purest creators", "\u2014", "\u2013", goalsOnly(sc) ? "waiting on full chance data" : "HQC split of chances not available this season"]
                   : ["Purest creators", c6.team, fmt(c6.f_cr_hqc_c_share,1,"%"), `${c6.f_cr_hqc_c} of ${c6.f_cr_cc} chances made`],
     ["Concedes most HQC", c3.team, fmt(c3.a_hqc_pm,2), `per match · ${c3.a_hqc} total`],
     ["Leakiest by share", c4.team, fmt(c4.a_hqc_share,1,"%"), `of ${c4.a_shots} shots faced`],
@@ -554,6 +554,63 @@ function renderShooters(){
 }
 
 /* ================= PLAYERS — creating ================= */
+/* Seasons where the shot data can't link each chance to its shot (FotMob per-player
+   chances created / big chances / xA): no HQC split, so show what is known. */
+function renderCreatorsNoSplit(sc, cr, pool, qc, maxCC, teamsList){
+  cr.forEach(c=>{ c.big_share = c.cc ? 100*(c.big_cc||0)/c.cc : null; c.xa_pc = c.cc ? c.xa/c.cc : null; });
+  const j1=topBy(cr,"cc"), j2=topBy(cr,"big_cc"), j3=topBy(cr,"xa"), j4=topBy(cr,"assists"), j5=topBy(qc,"big_share"), j6=topBy(qc,"xa_pc");
+  const cards=[
+    ["Most chances created", j1, `${j1.big_cc||0} big chances \u00b7 ${j1.assists} assists`, int(j1.cc)],
+    ["Most big chances created", j2, `of ${j2.cc} chances (${fmt(j2.big_share,1)}%)`, int(j2.big_cc)],
+    ["Highest xA", j3, `${j3.assists} assists \u00b7 ${j3.cc} chances`, fmt(j3.xa,1)],
+    ["Most assists", j4, `${j4.cc} chances \u00b7 xA ${fmt(j4.xa,1)}`, int(j4.assists)],
+    ["Highest big-chance share", j5, `${j5.big_cc} of ${j5.cc} chances`, fmt(j5.big_share,1,"%")],
+    ["Best xA per chance", j6, `${fmt(j6.xa,1)} xA from ${j6.cc} chances`, fmt(j6.xa_pc,3)],
+  ];
+  const shownMin = Math.max(Math.min(...qc.map(c=>c.cc)),1);
+  let html = `<h2 class="sec">Creator leaders \u2014 ${DASH.season_labels[state.season]} <span class="dim th">\u00b7 min ${shownMin} chances created</span></h2>
+    <p class="note">This season\u2019s chances created, big chances created and xA come from FotMob\u2019s per-player match stats. FotMob doesn\u2019t say which of a player\u2019s chances were high-quality, so the HQC split (HQC made, HQC %made, HQC-made conversion) is left out until a source that links every chance to its shot is back.</p>
+    <div class="cards">${cards.map(([l,r,m,big])=>
+      `<div class="card"><div class="lab">${l}</div><div class="name">${r.creator}</div><div class="big">${big}</div><div class="meta">${r.team||"\u2014"} \u00b7 ${m}</div></div>`).join("")}</div>`;
+  const bc = cr.filter(c=>c.cc>=1).sort((a,b)=>b.cc-a.cc).slice(0,18);
+  const mv = Math.max(...bc.map(c=>c.big_share||0), 30);
+  html += barBlock("Top 18 by chances created \u2014 what share are big chances",
+    `<span><i class="swatch-a"></i>big chances as % of chances created</span><span class="dim">label: big chances / total chances</span>`,
+    bc.map(c=>`<div class="brow"><div class="bl" title="${c.creator}">${c.creator}</div>
+      <div class="bset"><div class="bbar a"><span style="width:${100*(c.big_share||0)/mv}%"></span>
+      <em>${fmt(c.big_share,1)}% (${c.big_cc||0}/${c.cc})</em></div></div></div>`).join(""));
+  const cols=[
+    {k:"creator",h:"Player",f:v=>v},
+    {k:"team",h:"Team",f:v=>v||"\u2013"},
+    {k:"cc",h:"Chances",t:"chances created (FotMob)",f:int},
+    {k:"big_cc",h:"Big chances",t:"big chances created (FotMob)",f:int},
+    {k:"big_share",h:"Big %",t:"big chances as % of chances created",f:v=>fmt(v,1,"%")},
+    {k:"assists",h:"Assists",f:int},
+    {k:"xa",h:"xA",t:"expected assists (FotMob)",f:v=>fmt(v,1)},
+    {k:"xa_pc",h:"xA / chance",t:"xA divided by chances created",f:v=>fmt(v,3)},
+  ];
+  const s=state.sort.creators;
+  if(!cols.some(c=>c.k===s.key)){ s.key="cc"; s.dir=-1; }
+  pool.forEach(c=>{ const m=cr.find(x=>x.creator===c.creator&&x.team===c.team); if(m){ c.big_share=m.big_share; c.xa_pc=m.xa_pc; } });
+  const rows=sortRows(pool,s.key,s.dir);
+  html += `<h2 class="sec">Creators <span class="dim th">\u00b7 ${rows.length} shown</span></h2>
+    <div class="tablecard">
+      <div class="tbar">
+        <label>min chances <input type="range" id="minc" min="1" max="${maxCC}" value="${state.minc}"> <b class="mono" id="mincv">${state.minc}</b></label>
+        <label>team <select id="teamf"><option value="">all</option>${teamsList.map(t=>`<option ${t===state.teamf?"selected":""}>${t}</option>`).join("")}</select></label>
+        <input type="text" id="pq" placeholder="search player" value="${state.q}">
+      </div>
+      ${tableHTML(cols, rows, s.key, s.dir, null)}
+    </div>`;
+  $("#pbody").innerHTML = html;
+  const mr=$("#minc");
+  mr.oninput = e=>{ $("#mincv").textContent=e.target.value; };
+  mr.onchange = e=>{ state.minc=+e.target.value; renderCreators(); };
+  $("#teamf").onchange = e=>{ state.teamf=e.target.value; renderCreators(); };
+  const pq=$("#pq"); pq.oninput = e=>{ state.q=e.target.value; renderCreators();
+    const el=$("#pq"); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length);} };
+  wireSort($("#pbody"), "creators", renderCreators);
+}
 function renderCreators(){
   const sc = scope();
   if(goalsOnly(sc)){ $("#pbody").innerHTML = `<h2 class="sec">Creators</h2><p class="note">${GOALS_ONLY_MSG}</p>`; return; }
@@ -570,6 +627,7 @@ function renderCreators(){
   const cardMin = state.season==="all" ? 40 : 12;
   let qc = cr.filter(c=>c.cc>=cardMin);
   if(qc.length < 3) qc = cr.filter(c=>c.cc>=1).sort((a,b)=>b.cc-a.cc);
+  if(!cr.some(c=>c.hqc_c!=null)) return renderCreatorsNoSplit(sc, cr, pool, qc, maxCC, teamsList);
   const j1=topBy(qc,"hqc_c_share"), j2=topBy(cr,"hqc_c"), j3=topBy(cr,"xa"),
         j4=topBy(cr,"hqc_ast"), j5=topBy(qc,"hqc_c_conv"), j6=topBy(qc,"xa_med");
   const L = sc.league;
@@ -609,6 +667,7 @@ function renderCreators(){
     {k:"hqc_c_conv",h:"HQC-made cv%",t:"how often team-mates scored the HQCs this player set up",f:v=>fmt(v,1)},
   ];
   const s=state.sort.creators;
+  if(!cols.some(c=>c.k===s.key)){ s.key="hqc_c_share"; s.dir=-1; }
   const rows=sortRows(pool,s.key,s.dir);
   html += `<h2 class="sec">Creators <span class="dim th">· ${rows.length} shown</span></h2>
     <div class="tablecard">
