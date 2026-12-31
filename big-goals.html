@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Big Goals</title>
+<meta name="claude:search" content="Premier League Big Goals dashboard: equalisers and goals that put a team ahead, ranked by scorer, creator and club for this season and every season since 2014/15. Pick a season or club, search a player, open a player's record, or read the full goal log. Dark green stats page with bars and sortable tables.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Same dark green branding as the other pod dashboards, in both themes. */
+:root{color-scheme:dark;--bg:#0a1f14;--surface:#102a1c;--surface-2:#16351f;--sunk:#0d2417;--ink:#eef4ee;--soft:#a9c2ad;--faint:#8aa38f;
+  --line:#20452e;--line-2:#2c5a3c;--accent:#a992ff;--accent-ink:#c3b4ff;--ahead:#9a80ff;--level:#d98a1f;--rest:#34624a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Archivo,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:20px}
+header{background:var(--surface);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;padding-block:22px 18px}
+.brand{flex:1 1 330px}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em}
+.brand p{color:var(--soft);margin-top:7px;max-width:60ch}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.controls label{display:grid;gap:4px;font-size:13px;color:var(--soft)}
+select,input[type=search]{font:inherit;font-size:16px;font-weight:600;height:44px;background:var(--sunk);color:var(--ink);border:1px solid var(--line-2);border-radius:8px;padding:0 10px}
+input[type=search]{font-weight:400;width:180px}
+.controls .check{display:flex;align-items:center;gap:8px;height:44px;color:var(--ink);font-size:14px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+nav{border-bottom:1px solid var(--line);background:var(--surface)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto}
+nav button{flex:none;font:inherit;font-weight:600;color:var(--soft);background:none;border:0;border-bottom:3px solid transparent;padding:0 14px;height:46px;cursor:pointer}
+nav button[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent-ink);outline-offset:-2px}
+main{padding-block:26px 60px}
+.lead{font-size:26px;line-height:1.15;font-weight:700;letter-spacing:-.01em;max-width:32ch}
+.sub{color:var(--soft);margin-top:6px;max-width:78ch}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-top:20px}
+.pad{padding:18px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--soft);margin-bottom:12px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.bar{display:grid;grid-template-columns:minmax(120px,210px) minmax(0,1fr) 34px;gap:12px;align-items:center;width:100%;padding:5px 0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.bar:hover{background:var(--surface-2)}
+.bar .who{line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.bar small{display:block;font-weight:400;font-size:13px;color:var(--faint);overflow:hidden;text-overflow:ellipsis}
+.track{display:flex;gap:2px;height:20px}
+.track span{border-radius:2px;height:100%}
+.track span:last-child{border-radius:2px 4px 4px 2px}
+.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.bar .num{font-weight:600;font-size:17px;text-align:right}
+.head{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+.head h2{font-size:17px}.head span{font-size:13px;color:var(--soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:13px;font-weight:600;color:var(--soft);background:var(--surface-2);text-align:right;padding:0;white-space:nowrap}
+th button{all:unset;cursor:pointer;padding:10px 12px;display:block;text-align:inherit}
+th button:focus-visible{outline:2px solid var(--accent-ink)}
+th:not(:has(button)){padding:10px 12px}
+th[aria-sort] button{color:var(--ink)}
+th[aria-sort=descending] button::after{content:" ▾"}th[aria-sort=ascending] button::after{content:" ▴"}
+td{padding:8px 12px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.l{text-align:left}
+tbody tr:hover td{background:var(--surface-2)}
+td .link{all:unset;cursor:pointer;font-weight:600;border-bottom:1px solid var(--line-2)}
+td .link:hover,td .link:focus-visible{color:var(--accent-ink);border-color:var(--accent-ink)}
+td.big{font-weight:600;font-size:16px;color:var(--accent-ink)}
+.tag{display:inline-flex;align-items:center;gap:6px}
+.tag i{width:10px;height:10px;border-radius:3px}
+.dim{color:var(--faint)}
+.more{display:block;width:100%;height:46px;font:inherit;font-weight:600;color:var(--accent-ink);background:none;border:0;border-top:1px solid var(--line);cursor:pointer}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+dialog{width:min(1040px,calc(100vw - 24px));max-height:88vh;padding:0;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:14px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dh{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;gap:12px;align-items:start;background:var(--surface);padding:16px 18px;border-bottom:1px solid var(--line)}
+.dh h2{font-size:22px;line-height:1.15}
+.dh button{flex:none;font:inherit;font-weight:600;height:44px;padding:0 16px;color:var(--ink);background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;cursor:pointer}
+dialog .panel{margin:16px}
+footer{color:var(--faint);font-size:13px;padding-bottom:50px}footer p{max-width:100ch;margin-top:8px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.wrap{padding-inline:16px}h1{font-size:30px}.lead{font-size:22px}
+  .bar{grid-template-columns:118px minmax(0,1fr) 28px;gap:9px}.controls,.controls label{flex:1 1 130px}.controls select,.controls input[type=search]{width:100%}td,th button{padding-inline:9px}
+  .scroll .name{position:sticky;left:0;background:var(--surface);max-width:42vw;overflow:hidden;text-overflow:ellipsis}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><h1>Big Goals</h1><p>Premier League goals that brought a team level or put it ahead, by who scored them and who created them.</p></div>
+  <div class="controls">
+    <label>Season<select id="season"></select></label>
+    <label>Club<select id="club"></select></label>
+    <label>Find a player<input id="find" type="search" placeholder="Name" autocomplete="off"></label>
+    <label class="check"><input id="nopens" type="checkbox"> Leave out penalties</label>
+  </div>
+</div></header>
+<nav aria-label="View"><div class="wrap" id="tabs"></div></nav>
+<main class="wrap" id="view"><p class="sub">Loading the goals…</p></main>
+<footer class="wrap" id="foot"></footer>
+<dialog id="dlg" aria-labelledby="dn"></dialog>
+<script>
+{
+/* ---------- THE DEFINITION. lead = the scoring team's lead before the goal (0 level, -1 one behind). ---------- */
+const isBig = lead => lead === 0 || lead === -1;
+const isEq = lead => lead === -1;
+
+const $ = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const sName = s => s === "all" ? "all seasons" : s + "/" + String((+s + 1) % 100).padStart(2, "0");
+const dShort = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"});
+const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "–";
+const TABS = [["scorers","Scorers"],["creators","Creators"],["combined","Goals + assists"],["clubs","Clubs"],["seasons","Season by season"],["log","Goal log"]];
+let D, G = [], view = "scorers", sort = {}, shown = 40;
+const KEY = {a:"Put team ahead", e:"Equaliser", r:"Other goals"};
+
+function prep(d) {
+  D = d; let cur = -1, sc;
+  for (const [mi, side, min, p, a, k] of d.goals) {
+    if (mi !== cur) { cur = mi; sc = [0, 0]; }
+    const m = d.matches[mi], lead = sc[side] - sc[1 - side];
+    sc[side]++;
+    G.push({mi, s: m[0], date: m[1], team: m[2 + side], opp: m[3 - side], home: side === 0, min, p, a, og: k === 2, pen: k === 1,
+      big: isBig(lead), eq: isEq(lead), after: sc[0] + "–" + sc[1], ft: m[4] + "–" + m[5], won: m[4 + side] > m[5 - side], win: false});
+  }
+  /* match-winner: the winning team's last go-ahead goal, after which it was never pegged back */
+  const last = new Map();
+  for (const g of G) if (g.won && g.big && !g.eq) last.set(g.mi, g);
+  for (const g of last.values()) g.win = true;
+}
+const pool = (season = $("season").value, club = $("club").value) => G.filter(g =>
+  (season === "all" || g.s === +season) && (club === "all" || g.team === club) && !($("nopens").checked && g.pen));
+
+function tally(gs, role) {
+  const T = new Map();
+  const add = (id, g, how) => {
+    if (id < 0) return;
+    let t = T.get(id); if (!t) T.set(id, t = {id, name: D.players[id], clubs: new Map(), n: 0, big: 0, ahead: 0, eq: 0, win: 0, bg: 0, ba: 0});
+    t.clubs.set(g.team, g.s); t.n++;
+    if (g.big) { t.big++; g.eq ? t.eq++ : t.ahead++; t[how]++; if (g.win) t.win++; }
+  };
+  for (const g of gs) { if (g.og) continue; if (role !== "creators") add(g.p, g, "bg"); if (role !== "scorers") add(g.a, g, "ba"); }
+  return [...T.values()].map(t => ({...t, share: t.n ? t.big / t.n : 0, club: [...t.clubs.keys()].pop(), clubsAll: [...t.clubs.keys()].join(", ")}));
+}
+const rank = (a, b) => b.big - a.big || b.ahead - a.ahead || a.n - b.n || a.name.localeCompare(b.name);
+const seg = (v, max, c, t) => v ? `<span style="width:${100 * v / max}%;background:var(--${c})" title="${esc(t)}: ${v}"></span>` : "";
+function bars(rows, word) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  return `<div class="key"><span><i style="background:var(--ahead)"></i>${KEY.a}</span><span><i style="background:var(--level)"></i>${KEY.e}</span><span><i style="background:var(--rest)"></i>Other ${word}</span></div>` +
+    rows.map(r => `<button class="bar" ${r.id === undefined ? `data-club="${esc(r.name)}"` : `data-p="${r.id}"`}><span class="who">${esc(r.name)}${r.id === undefined ? "" : `<small>${esc(r.club)}</small>`}</span>
+      <span class="track">${seg(r.ahead, max, "ahead", KEY.a)}${seg(r.eq, max, "level", KEY.e)}${seg(r.n - r.big, max, "rest", "Other " + word)}</span><span class="num">${r.big}</span></button>`).join("");
+}
+function table(id, cols, rows, def) {
+  const s = sort[id] || def, c = cols.find(c => c.k === s[0]) || cols[0];
+  const val = r => c.v ? c.v(r) : r[c.k];
+  const sorted = c.k === def[0] && s[1] === def[1] ? rows : [...rows].sort((a, b) => { const x = val(a), y = val(b); return (typeof x === "string" ? x.localeCompare(y) : x - y) * s[1]; });
+  const cut = sorted.slice(0, shown);
+  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th class="${c.c || ""}" ${c.k === s[0] ? `aria-sort="${s[1] < 0 ? "descending" : "ascending"}"` : ""}><button data-t="${id}" data-k="${c.k}">${c.h}</button></th>`).join("")}</tr></thead><tbody>` +
+    cut.map(r => `<tr>${cols.map(c => `<td class="${c.c || "num"}">${c.f ? c.f(r) : esc(r[c.k])}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>` +
+    (sorted.length > shown ? `<button class="more" id="more">Show more (${sorted.length - shown} left)</button>` : "");
+}
+const pl = (id, n) => id < 0 ? '<span class="dim">–</span>' : `<button class="link" data-p="${id}">${esc(n ?? D.players[id])}</button>`;
+const kind = g => g.big ? `<span class="tag"><i style="background:var(--${g.eq ? "level" : "ahead"})"></i>${g.eq ? "Equaliser" : g.win ? "Ahead, match-winner" : "Ahead"}</span>` : '<span class="dim">Other</span>';
+const found = r => { const q = fold($("find").value); return !q || fold(r).includes(q); };
+const fold = s => s.toLowerCase().replace(/ø/g, "o").replace(/ı/g, "i").replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+const where = () => ($("club").value === "all" ? "" : " for " + $("club").value) + ($("season").value === "all" ? " since " + sName(D.matches[0][0]) : " in " + sName($("season").value));
+const names = rs => rs.length > 3 ? rs.length + " players" : rs.map(r => r.name).join(rs.length === 2 ? " and " : ", ");
+
+function people(role) {
+  const W = {scorers: ["Big Goals", "goals", "Goals"], creators: ["Big Goals created", "assists", "Assists"], combined: ["Big Goals scored or created", "goals and assists", "G + A"]}[role];
+  const all = tally(pool(), role).sort(rank); all.forEach((r, i) => r.pos = 1 + all.findIndex(x => x.big === r.big));
+  const rows = all.filter(r => found(r.name)), top = all.filter(r => r.big && r.big === all[0].big);
+  const cols = [{k:"pos", h:"#"}, {k:"name", h:"Player", c:"l name", f:r => pl(r.id, r.name)}, {k:"club", h:"Club", c:"l", f:r => `<span title="${esc(r.clubsAll)}">${esc(r.club)}${r.clubs.size > 1 ? ` <span class="dim">+${r.clubs.size - 1}</span>` : ""}</span>`},
+    {k:"big", h:"Big", c:"num big"}, ...(role === "combined" ? [{k:"bg", h:"Scored"}, {k:"ba", h:"Created"}] : []),
+    {k:"ahead", h:"Put ahead"}, {k:"eq", h:"Equalisers"}, {k:"win", h:"Match-winners"}, {k:"n", h:W[2]}, {k:"share", h:"% big", f:r => pct(r.big, r.n)}];
+  if (!all.length) return `<p class="lead">No goals${esc(where())}.</p>`;
+  return `<p class="lead">${esc(names(top))} ${top.length > 1 ? "lead" : "leads"} with ${all[0].big} ${W[0]}</p><p class="sub">${esc(("Premier League" + where()).trim())}. Bar length is all ${W[1]}, the number is Big Goals. Select a player for every one of theirs.</p>` +
+    (rows.length ? `<section class="panel pad">${bars(rows.slice(0, 12), W[1])}</section><section class="panel"><div class="head"><h2>Every ${role === "scorers" ? "scorer" : role === "creators" ? "creator" : "player"}</h2><span>${rows.length} players</span></div>${table(role, cols, rows, ["big", -1])}</section>` : `<p class="sub">No player matches that name here.</p>`);
+}
+function clubs() {
+  const T = new Map(), se = $("season").value, gs = pool(se, "all");
+  const get = n => T.get(n) || T.set(n, {name: n, mp: 0, n: 0, big: 0, ahead: 0, eq: 0, win: 0, con: 0}).get(n);
+  for (const m of D.matches) if (se === "all" || m[0] === +se) { get(m[2]).mp++; get(m[3]).mp++; }
+  for (const g of gs) { const t = get(g.team); t.n++; if (g.big) { t.big++; g.eq ? t.eq++ : t.ahead++; if (g.win) t.win++; get(g.opp).con++; } }
+  const rows = [...T.values()].map(t => ({...t, share: t.n ? t.big / t.n : 0, pg: t.big / t.mp})).sort(rank);
+  const cols = [{k:"name", h:"Club", c:"l name", f:r => `<button class="link" data-club="${esc(r.name)}">${esc(r.name)}</button>`}, {k:"mp", h:"Games"}, {k:"big", h:"Big", c:"num big"}, {k:"pg", h:"Per game", f:r => r.pg.toFixed(2)}, {k:"ahead", h:"Went ahead"}, {k:"eq", h:"Equalisers"}, {k:"win", h:"Match-winners"}, {k:"con", h:"Big conceded"}, {k:"n", h:"Goals"}, {k:"share", h:"% big", f:r => pct(r.big, r.n)}];
+  return `<p class="lead">${esc(rows[0].name)} have the most Big Goals, ${rows[0].big}</p><p class="sub">${esc("Premier League" + (se === "all" ? " since " + sName(D.matches[0][0]) : " in " + sName(se)))}, own goals in a club's favour included. Select a club to see its scorers.</p>
+    <section class="panel pad">${bars(rows.slice(0, 20), "goals")}</section><section class="panel"><div class="head"><h2>Every club</h2><span>${rows.length} clubs</span></div>${table("clubs", cols, rows, ["big", -1])}</section>`;
+}
+function seasons() {
+  const club = $("club").value, S = [...new Set(D.matches.map(m => m[0]))].reverse(), best = {scorers: [], creators: []};
+  const rows = S.map(s => {
+    const gs = pool(String(s), club), r = {s, n: gs.length, big: gs.filter(g => g.big).length};
+    for (const role of ["scorers", "creators"]) { const t = tally(gs, role).sort(rank); best[role].push(...t.slice(0, 15).map(x => ({...x, s}))); r[role] = t.filter(x => x.big && x.big === t[0].big); }
+    return r;
+  }).filter(r => r.n);
+  const who = rs => rs.length > 2 ? `${rs.length} players, ${rs[0].big} each` : rs.length ? rs.map(r => pl(r.id, r.name)).join(", ") + ` <span class="num">${rs[0].big}</span>` : "–";
+  const rec = (role, h) => `<section class="panel"><div class="head"><h2>${h}</h2></div><div class="scroll"><table><thead><tr><th class="l">Player</th><th class="l">Season</th><th>Big</th><th>Of</th></tr></thead><tbody>${best[role].sort(rank).filter(r => found(r.name)).slice(0, 15).map(r => `<tr><td class="l">${pl(r.id, r.name)} <span class="dim">${esc(r.club)}</span></td><td class="l num">${sName(r.s)}</td><td class="num big">${r.big}</td><td class="num">${r.n}</td></tr>`).join("")}</tbody></table></div></section>`;
+  const b = best.scorers.sort(rank)[0], now = D.matches[D.matches.length - 1][0];
+  return `<p class="lead">${esc(b.name)}'s ${b.big} in ${sName(b.s)} is the most Big Goals in a season${club === "all" ? "" : " for " + esc(club)}</p><p class="sub">Every season since ${sName(D.matches[0][0])}. ${sName(now)} is still being played.</p>
+    <section class="panel"><div class="scroll"><table><thead><tr><th class="l">Season</th><th>Goals</th><th>Big</th><th>% big</th><th class="l">Top scorer</th><th class="l">Top creator</th></tr></thead><tbody>${rows.map(r => `<tr><td class="l num">${sName(r.s)}</td><td class="num">${r.n}</td><td class="num big">${r.big}</td><td class="num">${pct(r.big, r.n)}</td><td class="l">${who(r.scorers)}</td><td class="l">${who(r.creators)}</td></tr>`).join("")}</tbody></table></div></section>
+    <div class="two">${rec("scorers", "Best scoring seasons")}${rec("creators", "Best creating seasons")}</div>`;
+}
+const logRows = gs => gs.map(g => `<tr><td class="l num">${dShort(g.date)}</td><td class="l">${esc(g.team)} <span class="dim">${g.home ? "v" : "at"} ${esc(g.opp)}</span></td><td class="num">${esc(g.min)}'</td><td class="l">${pl(g.p)}${g.og ? ' <span class="dim">own goal</span>' : g.pen ? ' <span class="dim">pen</span>' : ""}</td><td class="l">${pl(g.a)}</td><td class="num">${g.after}</td><td class="l">${kind(g)}</td><td class="num">${g.ft}</td></tr>`).join("");
+const logTable = gs => `<div class="scroll"><table><thead><tr><th class="l">Date</th><th class="l">For</th><th>Minute</th><th class="l">Scorer</th><th class="l">Creator</th><th>Score</th><th class="l">Type</th><th>Final</th></tr></thead><tbody>${logRows(gs)}</tbody></table></div>`;
+function log() {
+  const gs = pool().filter(g => g.big && (!$("find").value || found(D.players[g.p]) || (g.a >= 0 && found(D.players[g.a])))).reverse();
+  return `<p class="lead">${gs.length.toLocaleString("en-GB")} Big Goals${esc(where())}</p><p class="sub">Newest first. Scores are home–away: the score the goal made, then the final score.</p><section class="panel">${logTable(gs.slice(0, shown))}${gs.length > shown ? `<button class="more" id="more">Show more (${gs.length - shown} left)</button>` : ""}</section>`;
+}
+function player(id) {
+  const mine = G.filter(g => !g.og && (g.p === id || g.a === id)), by = new Map();
+  for (const g of mine) {
+    const k = g.s + g.team; let r = by.get(k); if (!r) by.set(k, r = {s: g.s, team: g.team, g: 0, bg: 0, a: 0, ba: 0, win: 0});
+    if (g.p === id) { r.g++; if (g.big) r.bg++; } else { r.a++; if (g.big) r.ba++; } if (g.win) r.win++;
+  }
+  const R = [...by.values()].reverse(), sum = k => R.reduce((t, r) => t + r[k], 0), big = mine.filter(g => g.big).reverse();
+  $("dlg").innerHTML = `<div class="dh"><div><h2 id="dn">${esc(D.players[id])}</h2><p class="sub">${sum("bg")} Big Goals from ${sum("g")} goals, ${sum("ba")} created from ${sum("a")} assists. Premier League since ${sName(D.matches[0][0])}, penalties included.</p></div><button id="close">Close</button></div>
+    <section class="panel"><div class="scroll"><table><thead><tr><th class="l">Season</th><th class="l">Club</th><th>Big Goals</th><th>Goals</th><th>Big created</th><th>Assists</th><th>Match-winners</th></tr></thead><tbody>${R.map(r => `<tr><td class="l num">${sName(r.s)}</td><td class="l">${esc(r.team)}</td><td class="num big">${r.bg}</td><td class="num">${r.g}</td><td class="num big">${r.ba}</td><td class="num">${r.a}</td><td class="num">${r.win}</td></tr>`).join("")}</tbody></table></div></section>
+    <section class="panel"><div class="head"><h2>Every Big Goal scored or created</h2><span>${big.length}</span></div>${logTable(big)}</section>`;
+  if (!$("dlg").open) $("dlg").showModal(); $("dlg").scrollTop = 0;
+}
+function draw() {
+  $("tabs").innerHTML = TABS.map(([k, t]) => `<button data-v="${k}" aria-pressed="${k === view}">${t}</button>`).join("");
+  $("view").innerHTML = view === "clubs" ? clubs() : view === "seasons" ? seasons() : view === "log" ? log() : people(view);
+}
+const go = v => { view = TABS.some(t => t[0] === v) ? v : "scorers"; shown = 40; draw(); };
+function fillClubs() {
+  const c = $("club"), was = c.value || "all", s = $("season").value;
+  const L = [...new Set(D.matches.filter(m => s === "all" || m[0] === +s).flatMap(m => [m[2], m[3]]))].sort();
+  c.innerHTML = '<option value="all">All clubs</option>' + L.map(x => `<option>${esc(x)}</option>`).join(""); c.value = L.includes(was) ? was : "all";
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) { if (e.target === $("dlg")) $("dlg").close(); return; }
+  if (b.dataset.v) { if (location.hash.slice(1) === b.dataset.v) go(b.dataset.v); else location.hash = b.dataset.v; }
+  else if (b.dataset.p) player(+b.dataset.p);
+  else if (b.dataset.club) { $("club").value = b.dataset.club; scrollTo(0, 0); if (view === "scorers") draw(); else location.hash = "scorers"; }
+  else if (b.dataset.k) { const s = sort[b.dataset.t], first = b.closest("th").classList.contains("l") || b.dataset.k === "pos" ? 1 : -1; sort[b.dataset.t] = b.closest("th").ariaSort ? [b.dataset.k, b.closest("th").ariaSort === "descending" ? 1 : -1] : [b.dataset.k, first]; draw(); }
+  else if (b.id === "more") { shown += 100; draw(); }
+  else if (b.id === "close") $("dlg").close();
+});
+for (const i of ["season", "club", "nopens"]) $(i).addEventListener("change", () => { if (i === "season") fillClubs(); shown = 40; draw(); });
+$("find").addEventListener("input", () => { shown = 40; draw(); });
+addEventListener("hashchange", () => go(location.hash.slice(1)));
+fetch("big-goals-data.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+  prep(d);
+  const S = [...new Set(d.matches.map(m => m[0]))].reverse();
+  $("season").innerHTML = S.map(s => `<option value="${s}">${sName(s)}</option>`).join("") + '<option value="all">All seasons</option>';
+  fillClubs(); go(location.hash.slice(1));
+  $("foot").innerHTML = `<p>Games to ${dShort(d.updated)}: ${d.matches.length.toLocaleString("en-GB")} matches, ${d.goals.length.toLocaleString("en-GB")} goals.</p>
+    <p>A Big Goal is an equaliser or a goal that puts a team ahead. A match-winner is the winning team's last go-ahead goal. The creator is the player credited with the assist. Own goals change the score but count for no scorer.</p>
+    <p>Sources: Understat for 2014/15 to 2025/26, FotMob for 2026/27.</p>`;
+}).catch(e => { $("view").innerHTML = '<p class="lead">The goals did not load</p><p class="sub">Reload the page to try again.</p>'; console.error(e); });
+}
+</script>
+</body>
+</html>
