@@ -4,14 +4,14 @@
 # Squarespace embeds pick up the new data automatically.
 #   ./push_to_github.sh              # all of them
 #   ./push_to_github.sh hqc pd       # only these (update_all.sh passes those that passed its checks)
-# Names: fi pd hqc up city
+# Names: fi pd hqc up city bg
 set -e
 cd "$(dirname "$0")"
 LA="$HOME/Documents/LiverpoolAnalysis"
 export GIT_TERMINAL_PROMPT=0
 
 git pull -q --ff-only origin main
-[ $# -gt 0 ] && WANT=" $* " || WANT=" fi pd hqc up city "
+[ $# -gt 0 ] && WANT=" $* " || WANT=" fi pd hqc up city bg "
 
 ADD=()
 # Fatigue Index and Performance Desk: the pages are edited here and only their data
@@ -37,6 +37,8 @@ fi
 if [[ "$WANT" == *" hqc "* ]]; then cp "$LA/dashboard.html" high-quality-chances.html; ADD+=(high-quality-chances.html); fi
 # Under Pressure's page is edited here; only its data comes from up_pod
 if [[ "$WANT" == *" up "* ]]; then cp "$LA/up_pod/data.json" under-pressure-data.json; ADD+=(under-pressure-data.json); fi
+# Big Goals: the page is edited here; only its data comes from big_goals
+if [[ "$WANT" == *" bg "* ]]; then cp "$LA/big_goals/big-goals-data.json" big-goals-data.json; ADD+=(big-goals-data.json); fi
 if [[ "$WANT" == *" city "* ]]; then cp "$LA/city_counterfactual/city-counterfactual.html" city-counterfactual.html; ADD+=(city-counterfactual.html); fi
 
 if [ ${#ADD[@]} -eq 0 ]; then echo "Nothing to push."; exit 0; fi
